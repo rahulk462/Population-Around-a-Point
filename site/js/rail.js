@@ -15,7 +15,7 @@ export const RAIL_LAYERS = [
   {
     id: 'metro',
     name: 'Metro / subway',
-    curatedMinZoom: 10,
+    curatedMinZoom: 8,
     color: '#d6336c',
     filter: ['all', ['==', ['get', 'class'], 'transit'], ['match', ['get', 'subclass'], ['subway', 'monorail'], true, false]],
     width: 2.2,
@@ -33,7 +33,7 @@ export const RAIL_LAYERS = [
   {
     id: 'light',
     name: 'Light rail and tram',
-    curatedMinZoom: 10,
+    curatedMinZoom: 8,
     color: '#0c8a64',
     filter: ['all', ['==', ['get', 'class'], 'transit'], ['match', ['get', 'subclass'], ['light_rail', 'tram'], true, false]],
     width: 1.8,
@@ -263,7 +263,7 @@ export function addRailOverlays(map, layersControl) {
     const msgs = [];
     const inCity = (cityIndex || []).some((c) => map.getBounds().intersects([[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]]));
     if ((active.bike || active.bus) && z < 12) msgs.push('Zoom in to see bike and bus lanes');
-    if ((active.metro || active.light) && z < 10) msgs.push('Zoom in to see metro and light rail lines');
+    if ((active.metro || active.light) && z < 8) msgs.push('Zoom in to see metro and light rail lines');
     else if (active.heavy && z < 7) msgs.push('Zoom in to see heavy rail lines');
     else if (active.metro && !inCity && z < 15) msgs.push('Outside the major cities, metro lines appear at street level');
     el.textContent = msgs.slice(0, 2).join(' · ');
