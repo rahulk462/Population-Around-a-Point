@@ -1,0 +1,57 @@
+# Cities whose metro, light rail, tram and train routes are pre-built with their
+# line colours (from OpenStreetMap route relations).  Columns: slug, latitude,
+# longitude, half-size of the box in km (covers commuter rail too), name.
+new-york	40.75	-73.95	70	New York
+washington	38.90	-77.03	50	Washington, DC
+boston	42.36	-71.06	50	Boston
+philadelphia	39.95	-75.16	45	Philadelphia
+chicago	41.88	-87.70	55	Chicago
+toronto	43.70	-79.40	50	Toronto
+montreal	45.51	-73.60	35	Montreal
+san-francisco	37.70	-122.25	60	San Francisco Bay Area
+los-angeles	34.05	-118.25	60	Los Angeles
+seattle	47.60	-122.32	40	Seattle
+atlanta	33.75	-84.39	30	Atlanta
+miami	25.85	-80.25	45	Miami
+mexico-city	19.42	-99.13	35	Mexico City
+sao-paulo	-23.56	-46.63	45	São Paulo
+rio	-22.90	-43.30	40	Rio de Janeiro
+buenos-aires	-34.61	-58.45	40	Buenos Aires
+santiago	-33.45	-70.65	25	Santiago
+london	51.51	-0.12	60	London
+paris	48.86	2.35	55	Paris
+berlin	52.52	13.40	45	Berlin
+munich	48.14	11.57	35	Munich
+hamburg	53.55	10.00	35	Hamburg
+amsterdam	52.37	4.90	30	Amsterdam
+brussels	50.85	4.35	25	Brussels
+madrid	40.42	-3.70	40	Madrid
+barcelona	41.39	2.17	35	Barcelona
+lisbon	38.72	-9.14	30	Lisbon
+milan	45.46	9.19	35	Milan
+rome	41.90	12.50	30	Rome
+vienna	48.21	16.37	30	Vienna
+prague	50.08	14.43	25	Prague
+budapest	47.50	19.05	25	Budapest
+warsaw	52.23	21.01	30	Warsaw
+stockholm	59.33	18.06	35	Stockholm
+copenhagen	55.68	12.57	30	Copenhagen
+athens	37.98	23.73	25	Athens
+istanbul	41.03	28.98	45	Istanbul
+moscow	55.75	37.62	45	Moscow
+dubai	25.15	55.25	35	Dubai
+cairo	30.05	31.25	30	Cairo
+delhi	28.61	77.21	45	Delhi
+mumbai	19.08	72.88	45	Mumbai
+bangkok	13.75	100.55	35	Bangkok
+singapore	1.35	103.82	25	Singapore
+hong-kong	22.35	114.15	30	Hong Kong
+taipei	25.05	121.53	30	Taipei
+shanghai	31.23	121.47	50	Shanghai
+beijing	39.91	116.40	50	Beijing
+guangzhou	23.12	113.30	45	Guangzhou and Shenzhen
+seoul	37.55	126.98	50	Seoul
+tokyo	35.68	139.75	60	Tokyo
+osaka	34.69	135.50	45	Osaka
+sydney	-33.87	151.10	50	Sydney
+melbourne	-37.81	144.96	45	Melbourne

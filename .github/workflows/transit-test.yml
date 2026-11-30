@@ -1,0 +1,25 @@
+name: Transit data trial
+on:
+  push:
+    branches: [claude/project-thread-35tuhi]
+    paths: ['popradius/build_transit.py', '.github/workflows/transit-test.yml']
+jobs:
+  trial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m popradius.build_transit --only new-york london tokyo --pause 5
+      - run: |
+          ls -la site/data/transit
+          python - <<'PY'
+          import json,collections
+          for c in ['new-york','london','tokyo']:
+              try: fc=json.load(open(f'site/data/transit/{c}.json'))
+              except Exception as e: print(c, e); continue
+              cols=collections.Counter((f['properties']['m'],f['properties']['c']) for f in fc['features'])
+              print(c, len(fc['features']), cols.most_common(25))
+          PY
