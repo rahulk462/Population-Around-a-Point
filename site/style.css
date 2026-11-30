@@ -112,6 +112,7 @@ input[type="number"], input[type="search"], select {
 .pop-words { color: var(--muted); font-size: 14px; min-height: 1.4em; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; margin: 14px 0 0; }
 .stats div { min-width: 0; }
+.stats .wide { grid-column: 1 / -1; }
 .stats dt { font-size: 12px; color: var(--muted); }
 .stats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .notes { margin: 10px 0 0; padding-left: 18px; color: var(--warn); font-size: 13px; }

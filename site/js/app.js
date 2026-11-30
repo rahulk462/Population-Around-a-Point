@@ -33,9 +33,13 @@ function fmtNum(x, digits = 3) {
   return new Intl.NumberFormat('en', { maximumFractionDigits: Math.min(d, 3) }).format(Number(x.toPrecision(digits)));
 }
 function fmtArea(km2) {
-  const mi2 = km2 / 2.589988;
+  const mi2 = km2 / KM2_PER_MI2;
   if (km2 < 1) return `${nf0.format(km2 * 1e6)} m² (${fmtNum(km2 * 247.105)} acres)`;
-  return `${fmtNum(km2)} km² (${fmtNum(mi2)} mi²)`;
+  return `${fmtNum(mi2)} sq mi (${fmtNum(km2)} km²)`;
+}
+const KM2_PER_MI2 = 2.589988;
+function fmtDensity(perKm2) {
+  return `${fmtNum(perKm2 * KM2_PER_MI2)} per sq mi (${fmtNum(perKm2)} per km²)`;
 }
 function fmtLen(km) {
   return km < 1 ? `${nf0.format(km * 1000)} m` : `${fmtNum(km)} km (${fmtNum(km / 1.609344)} mi)`;
@@ -86,7 +90,7 @@ function showResult(res, extra = {}) {
   $('pop').textContent = fmtPop(res.population);
   $('pop-words').textContent = popWords(res.population);
   $('area').textContent = fmtArea(res.areaKm2);
-  $('density').textContent = res.areaKm2 > 0 ? `${fmtNum(res.population / res.areaKm2)} per km²` : '–';
+  $('density').textContent = res.areaKm2 > 0 ? fmtDensity(res.population / res.areaKm2) : '–';
   $('resolution').textContent = `${res.resolution} cells`;
   $('resolution').title = `${nf0.format(res.cells)} cells, ${Math.round(res.ms)} ms`;
   $('perimeter-row').hidden = extra.perimeterKm == null;
@@ -264,7 +268,7 @@ $('compare-btn').addEventListener('click', async () => {
       body.appendChild(tr);
       const res = await e.circle(centre.lat, centre.lng, km);
       tr.children[1].textContent = fmtPop(res.population);
-      tr.children[2].textContent = fmtNum(res.population / res.areaKm2);
+      tr.children[2].textContent = fmtNum((res.population / res.areaKm2) * KM2_PER_MI2);
       tr.children[3].textContent = res.resolution;
     }
   } catch (err) {
