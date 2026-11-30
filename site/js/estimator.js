@@ -23,6 +23,7 @@ export class Estimator {
     this.meta = meta;
     this.T = meta.tile;
     this.scale = meta.scale;
+    this.landScale = meta.land_scale || 250;
     this.levels = [];
     for (const name of ORDER) {
       const m = meta.levels[name];
@@ -33,6 +34,8 @@ export class Estimator {
         name, ...m,
         cellKm: m.dy * 111.195,
         tiles: new Set(idx.tiles),
+        landTiles: idx.land ? new Set(idx.land) : null,
+        landCoverage: new Set(idx.land_coverage || []),
         coverage: new Set(idx.coverage || []),
         ghsl: new Set(idx.ghsl || []),
       });
@@ -130,6 +133,37 @@ export class Estimator {
     return p;
   }
 
+  async landTile(lv, tr, tc) {
+    const key = `${lv.name}/land/${tr}/${tc}`;
+    let p = this.cache.get(key);
+    if (p) { this.cache.delete(key); this.cache.set(key, p); return p; }
+    p = (async () => {
+      if (!lv.landTiles.has(`${tr}_${tc}`)) return null;
+      const res = await this.fetch(`${this.base}/${lv.name}/land/${tr}/${tc}.bin`);
+      if (!res.ok) throw new Error(`could not load land tile ${lv.name}/${tr}/${tc} (${res.status})`);
+      const stream = res.body.pipeThrough(new DecompressionStream('deflate'));
+      return new Uint8Array(await new Response(stream).arrayBuffer());
+    })().catch((e) => { this.cache.delete(key); throw e; });
+    this.cache.set(key, p);
+    while (this.cache.size > CACHE_TILES) this.cache.delete(this.cache.keys().next().value);
+    return p;
+  }
+
+  hasLand(lv, w) {
+    if (!lv.landTiles) return false;
+    if (lv.name !== '3ss') return true;
+    // 100 m land must exist for every GHSL tile the window touches.
+    const G = lv.ghsl_tile;
+    for (let r = Math.floor(w.r0c / G); r <= Math.floor((w.r1c - 1) / G); r++) {
+      for (let cu = Math.floor(w.c0 / G); cu <= Math.floor((w.c1 - 1) / G); cu++) {
+        const c = ((cu % lv.ghsl_cols) + lv.ghsl_cols) % lv.ghsl_cols;
+        const key = `R${r + 1}_C${c + 1}`;
+        if (lv.ghsl.has(key) && !lv.landCoverage.has(key)) return false;
+      }
+    }
+    return true;
+  }
+
   async _loadTile(lv, tr, tc) {
     if (!lv.tiles.has(`${tr}_${tc}`)) return null;
     const res = await this.fetch(`${this.base}/${lv.name}/${tr}/${tc}.bin`);
@@ -152,13 +186,17 @@ export class Estimator {
     const T = this.T, W = lv.width360, nCols = Math.ceil(W / T);
     const h = w.r1c - w.r0c, width = w.c1 - w.c0;
     const result = { resolution: LEVEL_LABEL[lv.name], level: lv.name, cellKm: lv.cellKm, notes };
-    if (h <= 0 || width <= 0) return { ...result, population: 0, areaKm2: ringAreaKm2(ring), ms: 0, cells: 0 };
+    if (h <= 0 || width <= 0) return { ...result, population: 0, areaKm2: ringAreaKm2(ring), landKm2: null, ms: 0, cells: 0 };
 
     // Download the tiles in parallel.
     const needed = this.tilesFor(lv, w);
     const tiles = new Map();
+    const lands = new Map();
+    const withLand = this.hasLand(lv, w);
     await Promise.all(needed.map(async ([tr, tc]) => {
-      tiles.set(`${tr}_${tc}`, await this.tile(lv, tr, tc));
+      const [t, l] = await Promise.all([this.tile(lv, tr, tc), withLand ? this.landTile(lv, tr, tc) : null]);
+      tiles.set(`${tr}_${tc}`, t);
+      lands.set(`${tr}_${tc}`, l);
     }));
     const tFetched = performance.now();
 
@@ -166,15 +204,16 @@ export class Estimator {
     const acc = coverageAccumulator(local, h, width);
     const w1 = width + 1;
     const R = 6371.0088, dxr = lv.dx * Math.PI / 180;
-    let pop = 0, area = 0;
+    let pop = 0, area = 0, land = 0;
+    const ls = 1 / this.landScale;
     for (let i = 0; i < h; i++) {
       const g = w.r0c + i;
       const latTop = (lv.top - g * lv.dy) * Math.PI / 180;
       const latBot = (lv.top - (g + 1) * lv.dy) * Math.PI / 180;
       const cellArea = R * R * dxr * (Math.sin(Math.min(latTop, Math.PI / 2)) - Math.sin(Math.max(latBot, -Math.PI / 2)));
       const tr = Math.floor(g / T), inRow = (g - tr * T) * T;
-      let c = 0, rowCov = 0, rowPop = 0;
-      let curTcu = null, cur = null;
+      let c = 0, rowCov = 0, rowPop = 0, rowLand = 0;
+      let curTcu = null, cur = null, curLand = null;
       const base = i * w1;
       for (let j = 0; j < width; j++) {
         c += acc[base + j];
@@ -189,11 +228,15 @@ export class Estimator {
           curTcu = tcu;
           const tc = ((tcu % nCols) + nCols) % nCols;
           cur = tiles.get(`${tr}_${tc}`);
+          curLand = lands.get(`${tr}_${tc}`);
         }
-        if (cur) rowPop += f * cur[inRow + (gc - tcu * T)];
+        const idx = inRow + (gc - tcu * T);
+        if (cur) rowPop += f * cur[idx];
+        if (curLand) rowLand += f * curLand[idx];
       }
       pop += rowPop;
       area += rowCov * cellArea;
+      land += rowLand * ls * cellArea;
     }
     // Rows outside the data grid (near the poles) have area but no people.
     if (w.r0 < w.r0c || w.r1 > w.r1c) area = ringAreaKm2(ring);
@@ -202,6 +245,7 @@ export class Estimator {
       ...result,
       population: pop,
       areaKm2: area,
+      landKm2: withLand ? land : null,
       cells: h * width,
       tilesLoaded: needed.length,
       ms: t1 - t0,

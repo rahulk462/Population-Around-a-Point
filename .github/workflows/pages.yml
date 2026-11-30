@@ -46,7 +46,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: site/data
-          key: site-data-v1-${{ env.FINE_BUDGET_MB }}-${{ hashFiles('config/fine_tiles.txt', 'popradius/build_site.py', 'popradius/data.py') }}
+          key: site-data-v2-${{ env.FINE_BUDGET_MB }}-${{ hashFiles('config/fine_tiles.txt', 'popradius/build_site.py', 'popradius/data.py', 'popradius/land.py') }}
           lookup-only: true
 
       - name: Restore coarse tiles
@@ -60,7 +60,7 @@ jobs:
       - name: Build coarse tiles
         if: steps.full.outputs.cache-hit != 'true' && steps.coarse.outputs.cache-hit != 'true'
         run: |
-          python -m popradius.fetch --data-dir "$RUNNER_TEMP/popdata" base
+          python -m popradius.fetch --data-dir "$RUNNER_TEMP/popdata" base --no-land
           python -m popradius.build_site --data-dir "$RUNNER_TEMP/popdata"
 
       - name: Save coarse tiles
@@ -109,11 +109,11 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: site/data
-          key: site-data-v1-${{ env.FINE_BUDGET_MB }}-${{ hashFiles('config/fine_tiles.txt', 'popradius/build_site.py', 'popradius/data.py') }}
+          key: site-data-v2-${{ env.FINE_BUDGET_MB }}-${{ hashFiles('config/fine_tiles.txt', 'popradius/build_site.py', 'popradius/data.py', 'popradius/land.py') }}
           restore-keys: |
-            site-data-v1-
+            site-data-v2-
 
-      - name: Download the 1 km grid
+      - name: Download the 1 km grid and land/water data
         if: steps.cache.outputs.cache-hit != 'true'
         run: python -m popradius.fetch --data-dir "$RUNNER_TEMP/popdata" base
 

@@ -1,5 +1,6 @@
 import { Estimator, LEVEL_LABEL } from './estimator.js';
 import { EARTH_RADIUS_KM, geodesicCircle, pathLengthKm } from './geometry.js';
+import { addRailOverlays } from './rail.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -34,7 +35,8 @@ function fmtNum(x, digits = 3) {
 }
 function fmtArea(km2) {
   const mi2 = km2 / KM2_PER_MI2;
-  if (km2 < 1) return `${nf0.format(km2 * 1e6)} m² (${fmtNum(km2 * 247.105)} acres)`;
+  if (km2 === 0) return '0';
+  if (km2 < 1) return `${fmtNum(km2 * 247.105)} acres (${fmtNum(km2 * 1e6)} m²)`;
   return `${fmtNum(mi2)} sq mi (${fmtNum(km2)} km²)`;
 }
 const KM2_PER_MI2 = 2.589988;
@@ -54,12 +56,31 @@ function fmtRadius(km) {
 // ---------------------------------------------------------------------------
 
 const map = L.map('map', { worldCopyJump: false, zoomControl: true }).setView([51.5074, -0.1278], 10);
-L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+const streetLayer = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-}).addTo(map);
+});
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services';
+const imagery = () => L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, {
+  maxZoom: 19,
+  maxNativeZoom: 18,
+  attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+});
+const satelliteLayer = imagery();
+const hybridLayer = L.layerGroup([
+  imagery(),
+  L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 18 }),
+]);
+const baseLayers = { Map: streetLayer, Satellite: satelliteLayer, 'Satellite with labels': hybridLayer };
+let baseName = 'Map';
+try { baseName = localStorage.getItem('basemap') || 'Map'; } catch (e) { /* storage unavailable */ }
+if (!baseLayers[baseName]) baseName = 'Map';
+baseLayers[baseName].addTo(map);
+const layersControl = L.control.layers(baseLayers, null, { position: 'topright', collapsed: window.innerWidth < 760 }).addTo(map);
+addRailOverlays(map, layersControl);
 
 const shapeStyle = { color: '#2463eb', weight: 2, fillColor: '#2463eb', fillOpacity: 0.12 };
+const SAT_COLOR = '#ffd23f';
 const icon = (cls) => L.divIcon({ className: '', html: `<div class="${cls}"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
 
 let estimator = null;
@@ -90,7 +111,15 @@ function showResult(res, extra = {}) {
   $('pop').textContent = fmtPop(res.population);
   $('pop-words').textContent = popWords(res.population);
   $('area').textContent = fmtArea(res.areaKm2);
-  $('density').textContent = res.areaKm2 > 0 ? fmtDensity(res.population / res.areaKm2) : '–';
+  const hasLand = res.landKm2 != null;
+  $('land-row').hidden = !hasLand;
+  if (hasLand) {
+    const pct = res.areaKm2 > 0 ? Math.round((100 * res.landKm2) / res.areaKm2) : 0;
+    $('land').textContent = `${fmtArea(res.landKm2)}, ${pct}% of the area`;
+  }
+  const densArea = hasLand ? res.landKm2 : res.areaKm2;
+  $('density-label').textContent = hasLand ? 'Density (land only)' : 'Density';
+  $('density').textContent = densArea > 0.0001 ? fmtDensity(res.population / densArea) : '–';
   $('resolution').textContent = `${res.resolution} cells`;
   $('resolution').title = `${nf0.format(res.cells)} cells, ${Math.round(res.ms)} ms`;
   $('perimeter-row').hidden = extra.perimeterKm == null;
@@ -111,6 +140,7 @@ function showEmpty(message) {
   $('pop').textContent = '–';
   $('pop-words').textContent = message || '';
   for (const id of ['area', 'density', 'resolution']) $(id).textContent = '–';
+  $('land-row').hidden = true;
   $('perimeter-row').hidden = true;
   $('notes').innerHTML = '';
 }
@@ -268,7 +298,8 @@ $('compare-btn').addEventListener('click', async () => {
       body.appendChild(tr);
       const res = await e.circle(centre.lat, centre.lng, km);
       tr.children[1].textContent = fmtPop(res.population);
-      tr.children[2].textContent = fmtNum((res.population / res.areaKm2) * KM2_PER_MI2);
+      const densArea = res.landKm2 != null ? res.landKm2 : res.areaKm2;
+      tr.children[2].textContent = densArea > 0.0001 ? fmtNum((res.population / densArea) * KM2_PER_MI2) : '–';
       tr.children[3].textContent = res.resolution;
     }
   } catch (err) {
@@ -554,6 +585,19 @@ $('show-fine').addEventListener('change', async () => {
   }
   fineLayer.addTo(map);
 });
+
+// Shapes in yellow over satellite imagery, blue over the street map.
+function applyShapeColour(name) {
+  const sat = name !== 'Map';
+  const colour = sat ? SAT_COLOR : shapeStyle.color;
+  for (const layer of [circleLayer, polyLayer, polyLine, rubber]) layer.setStyle({ color: colour, fillColor: colour });
+  document.documentElement.style.setProperty('--shape', colour);
+}
+map.on('baselayerchange', (ev) => {
+  applyShapeColour(ev.name);
+  try { localStorage.setItem('basemap', ev.name); } catch (e) { /* storage unavailable */ }
+});
+applyShapeColour(baseName);
 
 // Start
 const initialMode = readHash() || 'circle';

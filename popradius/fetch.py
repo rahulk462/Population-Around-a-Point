@@ -1,6 +1,7 @@
 """Download population data.
 
-    python -m popradius.fetch base                      # 1 km global grid (~480 MB download, 4 GB on disk)
+    python -m popradius.fetch base                      # 1 km global grid and land/water data
+                                                        # (~2.6 GB download, ~6 GB on disk)
     python -m popradius.fetch fine --near 51.5,-0.12    # 100 m tiles around a point
     python -m popradius.fetch fine --bbox -1,51,1,52    # 100 m tiles covering lon/lat box
     python -m popradius.fetch fine --all                # every 100 m tile (~12 GB download, ~150 GB on disk)
@@ -40,6 +41,7 @@ def main(argv=None):
     sub = p.add_subparsers(dest="cmd", required=True)
     b = sub.add_parser("base", help="download the 1 km global grid and build coarser grids")
     b.add_argument("--zip", type=Path, help="use an already-downloaded 30ss zip")
+    b.add_argument("--no-land", action="store_true", help="skip the land/water data (2.1 GB download)")
     f = sub.add_parser("fine", help="download 100 m tiles")
     g = f.add_mutually_exclusive_group(required=True)
     g.add_argument("--near", help="LAT,LON: the tiles within --radius km of a point")
@@ -52,6 +54,10 @@ def main(argv=None):
 
     if args.cmd == "base":
         data.build_base(data_dir, args.zip)
+        if not args.no_land:
+            from . import land
+
+            land.build_land_levels(data_dir)
         tile_dir = data_dir / "fine"
         data.fetch_tile_index(tile_dir)
         print(f"Done. Data in {data_dir}")

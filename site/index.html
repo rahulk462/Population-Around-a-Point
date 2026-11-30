@@ -58,7 +58,8 @@
         <div class="pop-words" id="pop-words"></div>
         <dl class="stats">
           <div class="wide"><dt>Area</dt><dd id="area">–</dd></div>
-          <div class="wide"><dt>Density</dt><dd id="density">–</dd></div>
+          <div class="wide" id="land-row" hidden><dt>Land area</dt><dd id="land">–</dd></div>
+          <div class="wide"><dt id="density-label">Density</dt><dd id="density">–</dd></div>
           <div id="perimeter-row" hidden><dt>Perimeter</dt><dd id="perimeter">–</dd></div>
           <div><dt>Grid used</dt><dd id="resolution">–</dd></div>
         </dl>
@@ -72,7 +73,7 @@
         </div>
         <p class="hint small">Population within a range of radii of the same centre, from 100 m to 1,000 km.</p>
         <table id="compare-table" hidden>
-          <thead><tr><th>Radius</th><th>Population</th><th>Per sq mi</th><th>Grid</th></tr></thead>
+          <thead><tr><th>Radius</th><th>Population</th><th>Per sq mi of land</th><th>Grid</th></tr></thead>
           <tbody></tbody>
         </table>
       </section>
@@ -83,6 +84,7 @@
           Data: <a href="https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php" target="_blank" rel="noopener">GHS-POP R2023A</a>,
           European Commission JRC, epoch 2025. Uses a 100 m grid where loaded and small enough, otherwise 1 km, 9 km or 55 km.
           Cells on the edge of a shape count in proportion to how much of the cell is inside.
+          Density leaves out water, using <a href="https://human-settlement.emergency.copernicus.eu/download.php?ds=land" target="_blank" rel="noopener">GHS-LAND</a>.
           <a href="https://github.com/rahulk462/Population-Around-a-Point" target="_blank" rel="noopener">Source and method</a>.
         </p>
       </footer>

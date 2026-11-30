@@ -19,6 +19,13 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
 - **Lets you draw a shape point by point** (like Google Earth's polygon tool),
   then drag, insert and remove points, and see its population, area and
   perimeter update.
+- **Measures density over land only**, using GHSL's land/water layer, so a
+  circle that is half sea is not reported as half as dense. The land area is
+  shown next to the total area.
+- **Satellite view and rail overlays**: switch between the street map,
+  satellite imagery (Esri World Imagery) and satellite with labels, and turn
+  on metro/subway, heavy rail and light rail/tram lines (OpenStreetMap data
+  via the Overpass API, loaded for the area on screen).
 - **Compares radii**: population and density at 13 radii from 100 m to 1,000 km
   around the same centre.
 - Uses true geodesic circles, handles shapes that cross the antimeridian or
@@ -48,6 +55,11 @@ for 2025, on a WGS84 grid.
 | 5 arc-minutes | ~9 km | Whole world | Continental shapes |
 | 30 arc-minutes | ~55 km | Whole world | The largest shapes |
 
+Land and water come from
+[GHS-LAND R2022A](https://human-settlement.emergency.copernicus.eu/download.php?ds=land)
+(100 m, Mollweide projection), resampled onto each of the grids above as the
+fraction of each cell that is land.
+
 The 9 km and 55 km grids are exact sums of the 1 km grid. The tool always picks
 the finest grid that is loaded for the whole shape and needs no more than 16
 million cells; the result card says which grid it used.
@@ -71,7 +83,8 @@ have 100 m data everywhere (see below).
    rasteriser (the technique font renderers use) finds the fraction of every
    cell inside the shape.
 3. Population is the sum over cells of cell population x covered fraction.
-   Area uses each cell's true area on a sphere.
+   Area uses each cell's true area on a sphere, and land area also multiplies
+   by each cell's land fraction. Density is population / land area.
 
 The main source of error is the data itself: within a cell, people are assumed
 to be spread evenly. For shapes only a few cells across, that matters, so the
@@ -87,7 +100,8 @@ You need Python 3.10+.
 ```sh
 pip install -r requirements.txt
 
-# 1 km global grid: downloads ~480 MB, needs ~5 GB of disk while building
+# 1 km global grid and land/water data: downloads ~2.6 GB, needs ~10 GB of
+# disk while building, and takes 20 to 40 minutes (add --no-land to skip land)
 python -m popradius.fetch base
 
 # Build the web tiles (1 km, 9 km, 55 km) plus 100 m data near a point

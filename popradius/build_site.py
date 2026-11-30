@@ -49,6 +49,31 @@ def decode_tile(buf: bytes) -> np.ndarray:
     return q.astype(np.float64) / SCALE
 
 
+def encode_land(block: np.ndarray) -> bytes:
+    full = np.zeros((TILE, TILE), dtype=np.uint8)
+    full[: block.shape[0], : block.shape[1]] = block
+    return zlib.compress(full.tobytes(), 9)
+
+
+def write_land_level(arr: np.ndarray, out_dir: Path) -> list[str]:
+    """Land fraction tiles (uint8, 0..250), same tiling as the population."""
+    h, w = arr.shape
+    keys = []
+    for tr in range(math.ceil(h / TILE)):
+        rows = np.asarray(arr[tr * TILE : (tr + 1) * TILE])
+        if not rows.any():
+            continue
+        for tc in range(math.ceil(w / TILE)):
+            block = rows[:, tc * TILE : (tc + 1) * TILE]
+            if not block.any():
+                continue
+            p = out_dir / "land" / str(tr) / f"{tc}.bin"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(encode_land(block))
+            keys.append(f"{tr}_{tc}")
+    return keys
+
+
 def write_array_level(arr: np.ndarray, out_dir: Path) -> list[str]:
     h, w = arr.shape
     keys = []
@@ -63,6 +88,27 @@ def write_array_level(arr: np.ndarray, out_dir: Path) -> list[str]:
             p = out_dir / str(tr) / f"{tc}.bin"
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_bytes(encode_tile(block))
+            keys.append(f"{tr}_{tc}")
+    return keys
+
+
+def write_fine_land(land_src, data_dir: Path, ghsl_key: str, out_dir: Path) -> list[str]:
+    from .land import LAND_SCALE, land_tile
+
+    R, C = (int(v) for v in ghsl_key[1:].split("_C"))
+    frac = land_tile(land_src, data_dir, R, C)
+    q = np.round(frac * LAND_SCALE).astype(np.uint8)
+    per = data.TILE_SIZE // TILE
+    keys = []
+    for lr in range(per):
+        for lc in range(per):
+            block = q[lr * TILE : (lr + 1) * TILE, lc * TILE : (lc + 1) * TILE]
+            if not block.any():
+                continue
+            tr, tc = (R - 1) * per + lr, (C - 1) * per + lc
+            p = out_dir / "land" / str(tr) / f"{tc}.bin"
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_bytes(encode_land(block))
             keys.append(f"{tr}_{tc}")
     return keys
 
@@ -128,6 +174,7 @@ def main(argv=None):
         "total_population": meta_in["total_population"],
         "tile": TILE,
         "scale": SCALE,
+        "land_scale": 250,
     })
     levels = meta.setdefault("levels", {})
 
@@ -138,7 +185,11 @@ def main(argv=None):
                             shape=(m["height"], m["width360"]))
             log.info("writing %s tiles", name)
             keys = write_array_level(arr, out / name)
-            (out / name / "index.json").write_text(json.dumps({"tiles": keys}))
+            index = {"tiles": keys}
+            if m.get("land"):
+                land = np.fromfile(data_dir / "base" / m["land"], dtype=np.uint8).reshape(m["height"], m["width360"])
+                index["land"] = write_land_level(land, out / name)
+            (out / name / "index.json").write_text(json.dumps(index))
             levels[name] = {k: m[k] for k in ("left", "top", "dx", "dy", "height", "width360")}
 
     # 100 m level.
@@ -159,6 +210,21 @@ def main(argv=None):
     fine_dir = out / "3ss"
     idx_path = fine_dir / "index.json"
     fidx = json.loads(idx_path.read_text()) if idx_path.exists() else {"tiles": [], "coverage": []}
+    fidx.setdefault("land", [])
+    fidx.setdefault("land_coverage", [])
+    land_src = None
+    if (data_dir / "base" / "land_30ss.u8").exists():
+        import rasterio
+
+        from .land import land_source
+
+        land_src = rasterio.open(land_source(data_dir))
+        # Add land to 100 m regions built before land data was available.
+        for key in fidx["coverage"]:
+            if key not in fidx["land_coverage"]:
+                log.info("writing 100 m land tiles for %s", key)
+                fidx["land"] += write_fine_land(land_src, data_dir, key, fine_dir)
+                fidx["land_coverage"].append(key)
     fidx["ghsl"] = sorted(ghsl_index)
     budget = args.fine_budget_mb * 1e6 if args.fine_budget_mb else None
     used = _dir_size(fine_dir)
@@ -175,6 +241,9 @@ def main(argv=None):
         log.info("writing 100 m tiles for %s", key)
         fidx["tiles"] += write_fine_tile(tif, key, fine_dir)
         fidx["coverage"].append(key)
+        if land_src is not None:
+            fidx["land"] += write_fine_land(land_src, data_dir, key, fine_dir)
+            fidx["land_coverage"].append(key)
         if args.delete_raw:
             tif.unlink()
         used = _dir_size(fine_dir)
