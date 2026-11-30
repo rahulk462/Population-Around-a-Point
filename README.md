@@ -22,11 +22,20 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
 - **Measures density over land only**, using GHSL's land/water layer, so a
   circle that is half sea is not reported as half as dense. The land area is
   shown next to the total area.
-- **Satellite view and rail overlays**: switch between the street map,
-  satellite imagery (Esri World Imagery) and satellite with labels, and turn
-  on metro/subway, heavy rail and light rail/tram lines (OpenStreetMap data
-  from OpenFreeMap vector tiles; metro lines appear at street-level zooms),
-  or every railway at any zoom from OpenRailwayMap.
+- **Base maps**: a light map and a dark map (OpenFreeMap vector styles with
+  roads toned down so rail lines stand out), the classic OpenStreetMap map,
+  satellite imagery (Esri World Imagery) and satellite with labels.
+- **Population area on/off**: untick "Population area" in the layer list to
+  hide the circle or shape and explore the map freely.
+- **Rail overlays**: switch and turn
+  on metro/subway, heavy rail and light rail/tram lines. In about 50 major
+  cities the lines are pre-built from OpenStreetMap route relations with
+  their official line colours and show from further out (heavy rail from
+  region level, metro and light rail from city level; see
+  `config/transit_cities.txt` and `popradius/build_transit.py`). Elsewhere
+  they come from OpenFreeMap vector tiles at closer zooms. There is also
+  every railway at any zoom from OpenRailwayMap. Rail lines and landmarks
+  also show in the 3D view.
 - **Landmarks**: a layer of sights, museums, theatres, stadiums and parks
   from OpenStreetMap, colour-coded by type. More appear as you zoom in.
 - **Street view**: the Street view button shows where Mapillary has

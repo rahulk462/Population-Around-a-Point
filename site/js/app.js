@@ -4,6 +4,7 @@ import { addRailOverlays } from './rail.js';
 import { setup3D } from './view3d.js';
 import { setupStreetView } from './streetview.js';
 import { addLandmarks } from './landmarks.js';
+import { vectorBase } from './basemap.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -74,14 +75,21 @@ const hybridLayer = L.layerGroup([
   imagery(),
   L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 18 }),
 ]);
-const baseLayers = { Map: streetLayer, Satellite: satelliteLayer, 'Satellite with labels': hybridLayer };
+const mapLayer = vectorBase('light');
+const darkLayer = vectorBase('dark');
+const baseLayers = { Map: mapLayer || streetLayer, Dark: darkLayer, 'Classic OpenStreetMap': streetLayer, Satellite: satelliteLayer, 'Satellite with labels': hybridLayer };
+if (!mapLayer) delete baseLayers['Classic OpenStreetMap'];
+if (!darkLayer) delete baseLayers.Dark;
 let baseName = 'Map';
 try { baseName = localStorage.getItem('basemap') || 'Map'; } catch (e) { /* storage unavailable */ }
 if (!baseLayers[baseName]) baseName = 'Map';
 baseLayers[baseName].addTo(map);
 const layersControl = L.control.layers(baseLayers, null, { position: 'topright', collapsed: window.innerWidth < 760 }).addTo(map);
 const rail = addRailOverlays(map, layersControl);
-addLandmarks(map, layersControl);
+const landmarksLayer = addLandmarks(map, layersControl);
+// Switch the population circle or shape off to explore the map freely.
+const populationToggle = L.layerGroup();
+let popOn = true;
 let view3d = null; // set up at the end, once the shapes exist
 let streetView = null;
 
@@ -455,6 +463,7 @@ map.on('mousemove', (ev) => {
 let clickTimer = null;
 map.on('click', (ev) => {
   if (streetView && streetView.isOn()) return; // street view handles the click
+  if (!popOn) return;
   if (state.mode === 'circle') { setCentre(ev.latlng); return; }
   if (state.polyClosed) return;
   // Wait briefly so a double-click (which closes the shape) does not add two points.
@@ -497,7 +506,12 @@ function setMode(mode) {
   $('circle-controls').hidden = mode !== 'circle';
   $('polygon-controls').hidden = mode !== 'polygon';
   $('compare-section').hidden = mode !== 'circle';
-  if (mode === 'circle') {
+  if (!popOn) {
+    for (const l of [polyLayer, polyLine, rubber, handles, circleLayer, centreMarker, radiusMarker]) l.remove();
+    map.doubleClickZoom.enable();
+    runToken++;
+    showEmpty('The population tool is switched off. Tick "Population area" in the map\'s layer list to turn it back on.');
+  } else if (mode === 'circle') {
     map.doubleClickZoom.enable();
     polyLayer.remove(); polyLine.remove(); rubber.remove(); handles.remove();
     circleLayer.addTo(map); centreMarker.addTo(map); radiusMarker.addTo(map);
@@ -510,7 +524,8 @@ function setMode(mode) {
     redrawPoly();
     if (state.polyClosed) runPolygon(); else { runToken++; showDrawingStatus(); }
   }
-  map.getContainer().classList.toggle('drawing', mode === 'polygon' && !state.polyClosed);
+  map.getContainer().classList.toggle('drawing', popOn && mode === 'polygon' && !state.polyClosed);
+  if (view3d) view3d.refresh();
   updateHash();
 }
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => setMode(t.dataset.mode));
@@ -595,10 +610,18 @@ $('show-fine').addEventListener('change', async () => {
   fineLayer.addTo(map);
 });
 
-// Shapes in yellow over satellite imagery, blue over the street map.
+// Shapes in yellow over satellite imagery, light blue on the dark map,
+// blue on the street map.
+let currentBase = baseName;
+const DARK_COLOR = '#6d9bff';
+function shapeColour() {
+  if (currentBase === 'Dark') return DARK_COLOR;
+  return currentBase.startsWith('Satellite') ? SAT_COLOR : shapeStyle.color;
+}
 function applyShapeColour(name) {
-  const sat = name !== 'Map';
-  const colour = sat ? SAT_COLOR : shapeStyle.color;
+  currentBase = name;
+  rail.setDark(name === 'Dark' || name.startsWith('Satellite'));
+  const colour = shapeColour();
   for (const layer of [circleLayer, polyLayer, polyLine, rubber]) layer.setStyle({ color: colour, fillColor: colour });
   document.documentElement.style.setProperty('--shape', colour);
 }
@@ -616,14 +639,23 @@ view3d = setup3D({
   map,
   container: $('map3d'),
   rail,
-  colour: () => shapeStyle.color,
+  colour: () => (currentBase === 'Dark' ? DARK_COLOR : shapeStyle.color),
+  landmarksOn: () => !!landmarksLayer && map.hasLayer(landmarksLayer),
+  isDark: () => currentBase === 'Dark',
   getShape: () => {
+    if (!popOn) return null;
     if (state.mode === 'circle') {
       return geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 360);
     }
     return state.poly.length >= 3 ? state.poly.map((p) => [p.lng, p.lat]) : null;
   },
 });
+
+layersControl.addOverlay(populationToggle, '<span class="swatch swatch-pop"></span>Population area');
+populationToggle.addTo(map);
+populationToggle.on('add', () => { popOn = true; setMode(state.mode); });
+populationToggle.on('remove', () => { popOn = false; setMode(state.mode); });
+map.on('overlayadd overlayremove', () => { if (view3d) view3d.refresh(); });
 
 // Start
 const initialMode = readHash() || 'circle';

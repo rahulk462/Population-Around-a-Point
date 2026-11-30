@@ -14,6 +14,7 @@ export const RAIL_LAYERS = [
   {
     id: 'metro',
     name: 'Metro / subway',
+    curatedMinZoom: 10,
     color: '#d6336c',
     filter: ['all', ['==', ['get', 'class'], 'transit'], ['match', ['get', 'subclass'], ['subway', 'monorail'], true, false]],
     width: 2.2,
@@ -21,7 +22,8 @@ export const RAIL_LAYERS = [
   {
     id: 'heavy',
     name: 'Heavy rail (commuter and intercity)',
-    color: '#343a40',
+    curatedMinZoom: 7,
+    color: '#707a86',
     // Main lines only: no sidings, yards, spurs or crossovers.
     filter: ['all', ['==', ['get', 'class'], 'rail'], ['!', ['has', 'service']],
       ['match', ['get', 'subclass'], ['rail', 'narrow_gauge'], true, false]],
@@ -30,6 +32,7 @@ export const RAIL_LAYERS = [
   {
     id: 'light',
     name: 'Light rail and tram',
+    curatedMinZoom: 10,
     color: '#0c8a64',
     filter: ['all', ['==', ['get', 'class'], 'transit'], ['match', ['get', 'subclass'], ['light_rail', 'tram'], true, false]],
     width: 1.8,
@@ -69,6 +72,26 @@ export function railStyleLayers(source, visible = {}) {
   return layers;
 }
 
+// Route colours come from OpenStreetMap: a hex value or a CSS colour name.
+export function safeColour(c) {
+  if (!c) return null;
+  if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+  const probe = new Option().style;
+  probe.color = c;
+  return probe.color ? c : null;
+}
+
+// Casings: white on light maps, near-black on the dark map.
+export function setRailTheme(glMap, dark) {
+  for (const def of RAIL_LAYERS) {
+    const id = `rail-${def.id}-casing`;
+    if (glMap.getLayer(id)) {
+      glMap.setPaintProperty(id, 'line-color', dark ? '#0f1216' : '#ffffff');
+      glMap.setPaintProperty(id, 'line-opacity', dark ? 0.6 : 0.8);
+    }
+  }
+}
+
 export function setRailVisibility(glMap, id, on) {
   for (const suffix of ['-casing', '']) {
     const layer = `rail-${id}${suffix}`;
@@ -81,6 +104,7 @@ export function setRailVisibility(glMap, id, on) {
 export function addRailOverlays(map, layersControl) {
   const active = {};
   const listeners = [];
+  let darkTheme = false;
   let gl = null;
 
   map.createPane('rail');
@@ -108,6 +132,7 @@ export function addRailOverlays(map, layersControl) {
     const glMap = gl && gl.getMaplibreMap && gl.getMaplibreMap();
     if (!glMap || !glReady) return;
     for (const def of RAIL_LAYERS) setRailVisibility(glMap, def.id, !!active[def.id]);
+    setRailTheme(glMap, darkTheme);
   }
 
   function update() {
@@ -125,8 +150,65 @@ export function addRailOverlays(map, layersControl) {
       applyVisibility();
     }
     updateHint();
+    refreshTransit();
     for (const fn of listeners) fn(active);
   }
+
+  // ----- Pre-built route lines with official colours (major cities) -----
+  map.createPane('transit');
+  map.getPane('transit').style.zIndex = 360;
+  map.getPane('transit').style.pointerEvents = 'none';
+  const renderer = L.canvas({ pane: 'transit', padding: 0.3 });
+  const transitGroups = Object.fromEntries(RAIL_LAYERS.map((d) => [d.id, L.layerGroup()]));
+  const cityData = new Map(); // slug -> Promise<FeatureCollection>
+  const drawnCities = new Set();
+  let cityIndex = null;
+  const indexPromise = fetch(new URL('data/transit/index.json', document.baseURI))
+    .then((r) => (r.ok ? r.json() : { cities: [] }))
+    .then((j) => { cityIndex = j.cities || []; return cityIndex; })
+    .catch(() => { cityIndex = []; return cityIndex; });
+
+  function loadCity(slug) {
+    if (!cityData.has(slug)) {
+      cityData.set(slug, fetch(new URL(`data/transit/${slug}.json`, document.baseURI))
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null));
+    }
+    return cityData.get(slug);
+  }
+
+  const weights = { metro: 3, light: 2.5, heavy: 2.2 };
+  async function refreshTransit() {
+    await indexPromise;
+    const z = map.getZoom();
+    const view = map.getBounds().pad(0.2);
+    for (const def of RAIL_LAYERS) {
+      const group = transitGroups[def.id];
+      const show = active[def.id] && z >= def.curatedMinZoom;
+      if (show && !map.hasLayer(group)) group.addTo(map);
+      if (!show && map.hasLayer(group)) group.remove();
+    }
+    if (!RAIL_LAYERS.some((d) => active[d.id] && z >= d.curatedMinZoom)) return;
+    for (const city of cityIndex) {
+      const [s, w, n, e] = city.bbox;
+      if (drawnCities.has(city.slug) || !view.intersects([[s, w], [n, e]])) continue;
+      drawnCities.add(city.slug);
+      const fc = await loadCity(city.slug);
+      if (!fc) continue;
+      // Heavy rail first so metro and light rail draw on top.
+      const order = { heavy: 0, light: 1, metro: 2 };
+      const feats = fc.features.slice().sort((a, b) => order[a.properties.m] - order[b.properties.m]);
+      for (const f of feats) {
+        const def = RAIL_LAYERS.find((d) => d.id === f.properties.m);
+        if (!def) continue;
+        const line = L.polyline(f.geometry.coordinates.map(([x, y]) => [y, x]), {
+          renderer, color: safeColour(f.properties.c) || def.color, weight: weights[def.id], opacity: 0.95, interactive: false,
+        });
+        transitGroups[def.id].addLayer(line);
+      }
+      for (const fn of listeners) fn(active);
+    }
+  }
+  map.on('moveend', refreshTransit);
 
   // Metro lines are only in the vector tiles at street-level zooms.
   const hint = L.control({ position: 'bottomleft' });
@@ -140,8 +222,10 @@ export function addRailOverlays(map, layersControl) {
     const el = hint.getContainer();
     const z = map.getZoom();
     const msgs = [];
-    if (active.metro && z < 15) msgs.push('Zoom in to street level to see metro lines, or turn on "All railways"');
-    else if ((active.heavy || active.light) && z < 10) msgs.push('Zoom in to see rail lines');
+    const inCity = (cityIndex || []).some((c) => map.getBounds().intersects([[c.bbox[0], c.bbox[1]], [c.bbox[2], c.bbox[3]]]));
+    if ((active.metro || active.light) && z < 10) msgs.push('Zoom in to see metro and light rail lines');
+    else if (active.heavy && z < 7) msgs.push('Zoom in to see heavy rail lines');
+    else if (active.metro && !inCity && z < 15) msgs.push('Outside the major cities, metro lines appear at street level');
     el.textContent = msgs.join(' · ');
     el.hidden = msgs.length === 0;
   }
@@ -163,5 +247,15 @@ export function addRailOverlays(map, layersControl) {
     proxy.on('remove', () => { active[def.id] = false; update(); });
     layersControl.addOverlay(proxy, `<span class="swatch" style="background:${def.color}"></span>${def.name}`);
   }
-  return { active, onChange: (fn) => listeners.push(fn) };
+  // Loaded route lines, as GeoJSON features, for the 3D view.
+  async function features() {
+    const out = [];
+    for (const slug of drawnCities) {
+      const fc = await loadCity(slug);
+      if (fc) out.push(...fc.features);
+    }
+    return out;
+  }
+  function setDark(dark) { darkTheme = dark; applyVisibility(); }
+  return { active, onChange: (fn) => listeners.push(fn), features, setDark };
 }
