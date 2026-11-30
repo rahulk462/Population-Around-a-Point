@@ -187,7 +187,7 @@ export class Estimator {
     const { lv, w } = this.pickLevel(ring, null, maxCells);
     const T = this.T, W = lv.width360, nCols = Math.ceil(W / T);
     const h = w.r1c - w.r0c, width = w.c1 - w.c0;
-    const out = { level: lv.name, resolution: LEVEL_LABEL[lv.name], cellKm: lv.cellKm, lat: [], lon: [], pop: [], land: [], area: [] };
+    const out = { level: lv.name, resolution: LEVEL_LABEL[lv.name], cellKm: lv.cellKm, dx: lv.dx, dy: lv.dy, lat: [], lon: [], pop: [], land: [], area: [] };
     if (h <= 0 || width <= 0) return out;
     const needed = this.tilesFor(lv, w);
     const withLand = this.hasLand(lv, w);

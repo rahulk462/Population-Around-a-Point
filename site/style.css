@@ -266,3 +266,8 @@ tbody tr:hover { background: var(--accent-soft); }
 body.explore .explore-note { display: block; }
 body.explore .tabs, body.explore #circle-controls, body.explore #polygon-controls, body.explore #result,
 body.explore #compare-section, body.explore #analysis-section { display: none !important; }
+.view3d-spikes {
+  position: absolute; z-index: 2; top: 10px; left: 160px;
+  background: #fff; color: #1d2330; border-color: #cfd4dc; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+.swatch-spikes { width: 12px; height: 12px; background: linear-gradient(0deg, #fde68a, #ef4444, #581c87); border-radius: 2px; }
