@@ -39,6 +39,12 @@ const CARDS = [
     <p class="hint small">Where the people inside the shape are centred, and the smallest circle that holds half of them. Both are drawn on the map.</p>`],
   ['gini', 'How concentrated people are', `
     <p class="hint small">The Lorenz curve ranks the land from emptiest to densest and plots the share of people against the share of land. The Gini coefficient is 0 when people are spread evenly and near 1 when they are packed into one place.</p>`],
+  ['travel', 'Within a travel time', `
+    <p class="hint small">The area you can reach from the circle's centre (or the shape's centre of population) within a set time, along real streets and paths, and how many people live in it. Routing by Valhalla on OpenStreetMap; public transport isn't available from this free service.</p>
+    <div class="an-inputs">
+      <label>By <select data-k="mode"><option value="pedestrian">walking</option><option value="bicycle">bike</option><option value="auto" selected>car</option></select></label>
+      <label>within <select data-k="minutes">${[5, 10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}"${m === 15 ? ' selected' : ''}>${m} min</option>`).join('')}</select></label>
+    </div>`],
   ['transit', 'Near a station', `
     <p class="hint small">People living within walking distance of a railway, metro or tram station in OpenStreetMap.</p>
     <div class="an-inputs">
@@ -312,6 +318,20 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
     }
   }
 
+  // People inside GeoJSON-style polygons (outer ring, then holes), in lon/lat.
+  async function polygonsPopulation(e, polygons) {
+    let pop = 0, area = 0, land = 0, landKnown = true;
+    for (const rings of polygons) {
+      for (let h = 0; h < rings.length; h++) {
+        const res = await e.polygon(rings[h].map(([x, y]) => [y, x]));
+        const sign = h === 0 ? 1 : -1;
+        pop += sign * res.population; area += sign * res.areaKm2;
+        if (res.landKm2 == null) landKnown = false; else land += sign * res.landKm2;
+      }
+    }
+    return { pop: Math.max(pop, 0), area, land: landKnown ? land : null };
+  }
+
   // 5. People in a drawn or imported zone.
   let zone = null; // { polygons: [[ring, hole...]], name }
   let zonePop = null; // { key, promise }
@@ -328,18 +348,7 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
       const z = zone;
       zonePop = {
         zone: z,
-        promise: (async () => {
-          let pop = 0, area = 0, land = 0, landKnown = true;
-          for (const rings of z.polygons.slice(0, MAX_ZONE_POLYGONS)) {
-            for (let h = 0; h < rings.length; h++) {
-              const res = await e.polygon(rings[h].map(([x, y]) => [y, x]));
-              const sign = h === 0 ? 1 : -1;
-              pop += sign * res.population; area += sign * res.areaKm2;
-              if (res.landKm2 == null) landKnown = false; else land += sign * res.landKm2;
-            }
-          }
-          return { pop: Math.max(pop, 0), area, land: landKnown ? land : null };
-        })(),
+        promise: polygonsPopulation(e, z.polygons.slice(0, MAX_ZONE_POLYGONS)),
       };
     }
     const zp = await zonePop.promise;
@@ -464,7 +473,55 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
     }
   }
 
-  const TOOLS = { scaling, centre, gini, transit, hazard, facility };
+  // 4b. People within a travel time, from the Valhalla isochrone service.
+  const isoCache = new Map();
+  async function travel(stale) {
+    const k = 'travel';
+    const p = shapeCells();
+    if (!p) return noShape(k);
+    busy(k, 'Finding the area you can reach…');
+    const base = await p;
+    if (stale()) return;
+    const s = base.shape;
+    let lat, lon;
+    if (s.kind === 'circle') { lat = s.lat; lon = s.lon; }
+    else if (base.centre) { lat = base.centre.lat; lon = base.centre.lon; }
+    else throw new Error('Nobody lives in this shape.');
+    const mode = ctl(k, 'mode').value, minutes = Number(ctl(k, 'minutes').value);
+    const key = `${lat.toFixed(5)},${lon.toFixed(5)},${mode},${minutes}`;
+    if (!isoCache.has(key)) {
+      const body = { locations: [{ lat, lon }], costing: mode, contours: [{ time: minutes }], polygons: true, denoise: 0.3, generalize: 30 };
+      const req = fetch('https://valhalla1.openstreetmap.de/isochrone', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      }).then(async (r) => {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error ? `Routing failed: ${j.error}` : `The routing service answered ${r.status}. Try again in a moment.`);
+        return j;
+      });
+      isoCache.set(key, req);
+      req.catch(() => isoCache.delete(key));
+    }
+    const gj = await isoCache.get(key);
+    if (stale()) return;
+    const polygons = geojsonPolygons(gj);
+    if (!polygons.length) throw new Error('No reachable area was found from this point.');
+    const e = await ready;
+    const zp = await polygonsPopulation(e, polygons);
+    if (stale()) return;
+    const how = { pedestrian: 'walk', bicycle: 'bike ride', auto: 'drive' }[mode];
+    const sq = (km2) => `${nf.format(km2 / 2.589988)} sq mi`;
+    out(k).innerHTML = `
+      <p class="an-big">${fmtPop(zp.pop)}</p>
+      <p class="an-line">people live within a ${minutes}-minute ${how} of ${lat.toFixed(4)}, ${lon.toFixed(4)}. The area covers ${sq(zp.area)}${zp.land != null ? ` (${sq(zp.land)} of land)` : ''}.</p>
+      <p class="hint small">Car times assume free-flowing traffic. Routing © Valhalla / FOSSGIS, OpenStreetMap contributors.</p>`;
+    groups[k].clearLayers();
+    for (const rings of polygons) {
+      L.polygon(rings.map((r) => r.map(([x, y]) => [y, x])), { color: '#7048e8', weight: 2, fillColor: '#7048e8', fillOpacity: 0.12, interactive: false }).addTo(groups[k]);
+    }
+    L.circleMarker([lat, lon], { radius: 5, color: '#fff', weight: 2, fillColor: '#7048e8', fillOpacity: 1, interactive: false }).addTo(groups[k]);
+  }
+
+  const TOOLS = { scaling, centre, gini, travel, transit, hazard, facility };
 
   // ---- Wiring ---------------------------------------------------------
   for (const [k] of CARDS) {
@@ -473,6 +530,7 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
   ctl('scaling', 'run').addEventListener('click', () => run('scaling'));
   for (const name of ['from', 'to']) ctl('scaling', name).addEventListener('keydown', (ev) => { if (ev.key === 'Enter') run('scaling'); });
   ctl('transit', 'walk').addEventListener('change', () => run('transit'));
+  for (const n of ['mode', 'minutes']) ctl('travel', n).addEventListener('change', () => run('travel'));
   ctl('facility', 'miles').addEventListener('change', () => run('facility'));
 
   toggle.addEventListener('change', () => {

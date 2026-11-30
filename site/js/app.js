@@ -78,7 +78,16 @@ const hybridLayer = L.layerGroup([
 ]);
 const mapLayer = vectorBase('light');
 const darkLayer = vectorBase('dark');
-const baseLayers = { Map: mapLayer || streetLayer, Dark: darkLayer, 'Classic OpenStreetMap': streetLayer, Satellite: satelliteLayer, 'Satellite with labels': hybridLayer };
+// NASA Black Marble: the Earth at night, which tracks where people live.
+const nightLayer = L.layerGroup([
+  L.tileLayer('https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/VIIRS_Black_Marble/default/2016-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.png', {
+    maxZoom: 19,
+    maxNativeZoom: 8,
+    attribution: 'Night lights: <a href="https://earthobservatory.nasa.gov/features/NightLights" target="_blank">NASA Black Marble 2016</a> via GIBS',
+  }),
+  L.tileLayer(`${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`, { maxZoom: 19, maxNativeZoom: 18, opacity: 0.7 }),
+]);
+const baseLayers = { Map: mapLayer || streetLayer, Dark: darkLayer, 'Classic OpenStreetMap': streetLayer, Satellite: satelliteLayer, 'Satellite with labels': hybridLayer, 'Night lights': nightLayer };
 if (!mapLayer) delete baseLayers['Classic OpenStreetMap'];
 if (!darkLayer) delete baseLayers.Dark;
 let baseName = 'Map';
@@ -623,11 +632,11 @@ let currentBase = baseName;
 const DARK_COLOR = '#6d9bff';
 function shapeColour() {
   if (currentBase === 'Dark') return DARK_COLOR;
-  return currentBase.startsWith('Satellite') ? SAT_COLOR : shapeStyle.color;
+  return currentBase.startsWith('Satellite') || currentBase === 'Night lights' ? SAT_COLOR : shapeStyle.color;
 }
 function applyShapeColour(name) {
   currentBase = name;
-  rail.setDark(name === 'Dark' || name.startsWith('Satellite'));
+  rail.setDark(name === 'Dark' || name === 'Night lights' || name.startsWith('Satellite'));
   const colour = shapeColour();
   for (const layer of [circleLayer, polyLayer, polyLine, rubber]) layer.setStyle({ color: colour, fillColor: colour });
   document.documentElement.style.setProperty('--shape', colour);
