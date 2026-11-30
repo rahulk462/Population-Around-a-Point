@@ -6,6 +6,7 @@ import { setupStreetView } from './streetview.js';
 import { addLandmarks } from './landmarks.js';
 import { vectorBase } from './basemap.js';
 import { setupAnalysis } from './analysis-ui.js';
+import { setupHistory } from './history-ui.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -689,9 +690,13 @@ analysis = setupAnalysis({
   onMoveCentre: (lat, lon) => { setCentre(L.latLng(lat, lon), { pan: true }); },
 });
 
+// Change over time, shown in Free exploration.
+const timeline = setupHistory({ map, panel: $('history-slot'), localBase: new URL('data/history/', document.baseURI).href });
+
 // Start screen: pick a mode each time the app opens.
 function startMode(m) {
   document.body.classList.toggle('explore', m === 'explore');
+  if (m !== 'explore') timeline.setOn(false);
   if (m === 'explore') map.removeLayer(populationToggle);
   else populationToggle.addTo(map);
   analysis.setOn(m === 'analysis');

@@ -271,3 +271,16 @@ body.explore #compare-section, body.explore #analysis-section { display: none !i
   background: #fff; color: #1d2330; border-color: #cfd4dc; box-shadow: 0 1px 4px rgba(0,0,0,0.3);
 }
 .swatch-spikes { width: 12px; height: 12px; background: linear-gradient(0deg, #fde68a, #ef4444, #581c87); border-radius: 2px; }
+
+/* Change over time */
+.history { display: none; border-top: 1px solid var(--line); padding: 12px 0 4px; margin-top: 8px; }
+body.explore .history { display: block; }
+.history h2 { font-size: 16px; margin: 0 0 4px; }
+.history-controls { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; }
+.history-controls input[type=range] { flex: 1; }
+.history-controls button { width: 38px; padding: 4px 0; }
+.history-controls output { font-weight: 700; font-size: 18px; min-width: 44px; text-align: right; font-variant-numeric: tabular-nums; }
+.history-scale { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.history-scale .bar { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #fde68a, #fb923c, #ef4444, #be185d, #581c87); }
+.history-stats { font-size: 13.5px; margin: 8px 0 0; }
+.history-image { image-rendering: pixelated; }
