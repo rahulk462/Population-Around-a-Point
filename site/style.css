@@ -284,3 +284,22 @@ body.explore .history { display: block; }
 .history-scale .bar { flex: 1; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #fde68a, #fb923c, #ef4444, #be185d, #581c87); }
 .history-stats { font-size: 13.5px; margin: 8px 0 0; }
 .history-image { image-rendering: pixelated; }
+
+/* Play mode */
+.game-panel { display: none; }
+body.game .game-panel { display: block; }
+body.game .tabs, body.game #circle-controls, body.game #polygon-controls, body.game #result, body.game #compare-section,
+body.game #analysis-section, body.game .search, body.game .history, body.game .explore-note { display: none !important; }
+.game-panel h2 { font-size: 18px; margin: 0 0 6px; }
+.game-panel select, .game-panel input[type=text] { width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); margin: 4px 0 10px; }
+.game-head { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); font-weight: 600; }
+.game-q { font-size: 16px; font-weight: 600; margin: 8px 0 10px; }
+.game-guess { display: flex; gap: 8px; }
+.game-guess input { flex: 1; margin: 0 !important; font-size: 16px; }
+#game-slider { width: 100%; margin-top: 10px; }
+.game-reveal { margin: 10px 0; }
+.game-answer { font-size: 26px; font-weight: 700; margin: 0; }
+.game-final { font-size: 28px; font-weight: 700; margin: 4px 0 10px; }
+.game-list { padding-left: 20px; font-size: 13.5px; }
+.start-options { grid-template-columns: repeat(2, 1fr); }
+@media (max-width: 640px) { .start-options { grid-template-columns: 1fr; } }

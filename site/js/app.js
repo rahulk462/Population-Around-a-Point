@@ -7,6 +7,7 @@ import { addLandmarks } from './landmarks.js';
 import { vectorBase } from './basemap.js';
 import { setupAnalysis } from './analysis-ui.js';
 import { setupHistory } from './history-ui.js';
+import { setupGame } from './game.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -693,11 +694,23 @@ analysis = setupAnalysis({
 // Change over time, shown in Free exploration.
 const timeline = setupHistory({ map, panel: $('history-slot'), localBase: new URL('data/history/', document.baseURI).href });
 
+// Play mode: Guess the population.
+function setBase(name) {
+  const target = baseLayers[name];
+  if (!target || map.hasLayer(target)) return;
+  for (const l of Object.values(baseLayers)) if (l && map.hasLayer(l)) map.removeLayer(l);
+  target.addTo(map);
+  applyShapeColour(name);
+}
+const game = setupGame({ map, panel: $('game-slot'), ready, setBase, getBase: () => currentBase });
+
 // Start screen: pick a mode each time the app opens.
 function startMode(m) {
   document.body.classList.toggle('explore', m === 'explore');
+  document.body.classList.toggle('game', m === 'game');
+  if (m === 'game') game.enter(); else game.exit();
   if (m !== 'explore') timeline.setOn(false);
-  if (m === 'explore') map.removeLayer(populationToggle);
+  if (m === 'explore' || m === 'game') map.removeLayer(populationToggle);
   else populationToggle.addTo(map);
   analysis.setOn(m === 'analysis');
   if (m === 'analysis') {
