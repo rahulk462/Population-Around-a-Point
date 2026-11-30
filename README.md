@@ -1,5 +1,7 @@
 # Population Around a Point
 
+**Open the app: https://rahulk462.github.io/Population-Around-a-Point/**
+
 Estimate how many people live within any distance of a point, or inside any
 shape you draw on a map. It runs entirely in the browser, so it can be hosted
 on GitHub Pages with no server.
@@ -24,8 +26,8 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
 
 ## Using it
 
-Open the GitHub Pages site (once Pages is switched on, see below):
-`https://rahulk462.github.io/Population-Around-a-Point/`
+Open https://rahulk462.github.io/Population-Around-a-Point/ (or run it
+locally, see below).
 
 - **Circle**: click the map to place the centre. Type a radius (metres, km or
   miles), use the slider or presets, or drag the white handle on the edge.
@@ -106,9 +108,10 @@ Data downloads go to `./data` (or `$POP_DATA_DIR`) and the tiles to
 ## Deploying to GitHub Pages
 
 The workflow in `.github/workflows/pages.yml` downloads the data, builds the
-tiles and publishes the site on every push to `main`. The first build takes
-an hour or two because it downloads about 6 GB from the JRC; later builds reuse
-cached tiles.
+tiles and publishes the site on every push to `main`, in two stages: a quick
+deploy with the 1 km, 9 km and 55 km grids (about 5 minutes), then a full
+deploy that adds the 100 m regions. The first full build takes an hour or two
+because it downloads about 6 GB from the JRC; later builds reuse cached tiles.
 
 One-time setup: in the repository's **Settings > Pages**, set **Source** to
 **GitHub Actions**.

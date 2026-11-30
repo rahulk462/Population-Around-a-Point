@@ -1,5 +1,10 @@
 name: Build data and deploy to GitHub Pages
 
+# Two stages, so the site is usable within minutes of a push:
+#   1. quick: the 1 km, 9 km and 55 km grids only (about 5 minutes), deployed.
+#   2. full: adds the 100 m regions (an hour or more the first time, fast when
+#      cached), deployed over the quick version.
+
 on:
   push:
     branches: [main]
@@ -16,26 +21,89 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: false
+  cancel-in-progress: true
+
+env:
+  FINE_BUDGET_MB: ${{ inputs.fine_budget_mb || '650' }}
 
 jobs:
-  build:
+  quick:
     runs-on: ubuntu-latest
-    timeout-minutes: 340
-    env:
-      FINE_BUDGET_MB: ${{ inputs.fine_budget_mb || '650' }}
+    timeout-minutes: 60
+    outputs:
+      full-cached: ${{ steps.full.outputs.cache-hit }}
     steps:
       - uses: actions/checkout@v4
-
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-
       - run: pip install -r requirements.txt
 
-      # The data tiles take a while to build, so keep them between runs.  A
-      # partial restore lets the build resume, skipping 100 m tiles it has.
+      # If the full data set is already cached, skip straight to it.
+      - name: Check for cached full data
+        id: full
+        uses: actions/cache/restore@v4
+        with:
+          path: site/data
+          key: site-data-v1-${{ env.FINE_BUDGET_MB }}-${{ hashFiles('config/fine_tiles.txt', 'popradius/build_site.py', 'popradius/data.py') }}
+          lookup-only: true
+
+      - name: Restore coarse tiles
+        id: coarse
+        if: steps.full.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: site/data
+          key: site-coarse-v1-${{ hashFiles('popradius/build_site.py', 'popradius/data.py') }}
+
+      - name: Build coarse tiles
+        if: steps.full.outputs.cache-hit != 'true' && steps.coarse.outputs.cache-hit != 'true'
+        run: |
+          python -m popradius.fetch --data-dir "$RUNNER_TEMP/popdata" base
+          python -m popradius.build_site --data-dir "$RUNNER_TEMP/popdata"
+
+      - name: Save coarse tiles
+        if: steps.full.outputs.cache-hit != 'true' && steps.coarse.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: site/data
+          key: site-coarse-v1-${{ hashFiles('popradius/build_site.py', 'popradius/data.py') }}
+
+      - uses: actions/configure-pages@v5
+        if: steps.full.outputs.cache-hit != 'true'
+      - uses: actions/upload-pages-artifact@v3
+        if: steps.full.outputs.cache-hit != 'true'
+        with:
+          path: site
+          name: pages-quick
+
+  deploy-quick:
+    needs: quick
+    if: needs.quick.outputs.full-cached != 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+        with:
+          artifact_name: pages-quick
+
+  full:
+    needs: quick
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+
+      # A partial restore lets the build resume, skipping 100 m tiles it has.
       - name: Restore data tiles
         id: cache
         uses: actions/cache/restore@v4
@@ -55,8 +123,7 @@ jobs:
           python -m popradius.build_site --data-dir "$RUNNER_TEMP/popdata"
           --fine-list config/fine_tiles.txt --fine-budget-mb "$FINE_BUDGET_MB" --delete-raw
 
-      # Save straight away, so the tiles are kept even if publishing fails
-      # (for example before Pages has been switched on).
+      # Save straight away, so the tiles are kept even if publishing fails.
       - name: Save data tiles
         if: steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@v4
@@ -71,9 +138,10 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+          name: pages-full
 
-  deploy:
-    needs: build
+  deploy-full:
+    needs: full
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -81,3 +149,5 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+        with:
+          artifact_name: pages-full
