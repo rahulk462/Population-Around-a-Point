@@ -657,7 +657,9 @@ view3d = setup3D({
   rail,
   colour: () => (currentBase === 'Dark' ? DARK_COLOR : shapeStyle.color),
   landmarksOn: () => !!landmarksLayer && map.hasLayer(landmarksLayer),
-  isDark: () => currentBase === 'Dark',
+  isDark: () => currentBase === 'Dark' || currentBase === 'Night lights',
+  getCells: async (ring, maxCells) => (await ready).cells(ring, { maxCells }),
+  layersControl,
   getShape: () => {
     if (!popOn) return null;
     if (state.mode === 'circle') {

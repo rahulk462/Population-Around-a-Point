@@ -13,12 +13,13 @@ const STYLES = {
 };
 const MIN_3D_ZOOM = 14.5; // MapLibre zoom at which buildings are clear
 
-export function setup3D({ map, container, getShape, rail, colour, landmarksOn, isDark }) {
+export function setup3D({ map, container, getShape, rail, colour, landmarksOn, isDark, getCells, layersControl }) {
   const L = window.L;
   let glMap = null;
   let on = false;
   let loaded = false;
   let styleName = null;
+  let spikesOn = false;
 
   const button = L.control({ position: 'topleft' });
   button.onAdd = () => {
@@ -39,7 +40,8 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
   back.addEventListener('click', () => exit());
   const hint = document.createElement('div');
   hint.className = 'view3d-hint';
-  hint.textContent = 'Right-drag or Ctrl-drag to tilt and turn. Buildings appear where OpenStreetMap has them.';
+  const HINT = 'Right-drag or Ctrl-drag to tilt and turn. Buildings appear where OpenStreetMap has them.';
+  hint.textContent = HINT;
   container.append(back, hint);
 
   function shapeData() {
@@ -97,6 +99,19 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
       glMap.addLayer(layer);
     }
     // 3D models of famous landmarks, under the labels.
+    // Population spikes: one column per grid cell, height and colour by density.
+    glMap.addSource('spikes', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
+    glMap.addLayer({
+      id: 'spikes', type: 'fill-extrusion', source: 'spikes',
+      layout: { visibility: spikesOn ? 'visible' : 'none' },
+      paint: {
+        'fill-extrusion-color': ['interpolate', ['linear'], ['get', 't'],
+          0, '#fde68a', 0.25, '#fb923c', 0.5, '#ef4444', 0.75, '#be185d', 1, '#581c87'],
+        'fill-extrusion-height': ['get', 'h'],
+        'fill-extrusion-opacity': 0.92,
+      },
+    }, glMap.getLayer('3d-landmark-badge') ? '3d-landmark-badge' : undefined);
+    glMap.on('moveend', () => scheduleSpikes());
     addLandmarkModels(glMap, '3d-landmark-badge').catch((e) => console.warn('3D landmark models:', e.message));
     glMap.addLayer({ id: 'shape-fill', type: 'fill', source: 'shape', paint: { 'fill-color': colour(), 'fill-opacity': 0.12 } });
     glMap.addLayer({ id: 'shape-line', type: 'line', source: 'shape', paint: { 'line-color': colour(), 'line-width': 3 } });
@@ -114,7 +129,7 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
     map.getContainer().classList.add('hidden-for-3d');
     const c = map.getCenter();
     // Leaflet uses 256-pixel tiles and MapLibre 512, hence the -1.
-    const zoom = Math.max(map.getZoom() - 1, MIN_3D_ZOOM);
+    const zoom = Math.max(map.getZoom() - 1, spikesOn ? 2 : MIN_3D_ZOOM);
     const wantStyle = isDark() ? 'dark' : 'light';
     if (glMap && styleName !== wantStyle) {
       // Switch styles by starting a fresh map.
@@ -159,8 +174,69 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
     button.getContainer().classList.remove('active');
   }
 
+  // ---- Population spikes -------------------------------------------------
+  let spikeTimer = null, spikeToken = 0;
+  function scheduleSpikes() {
+    clearTimeout(spikeTimer);
+    spikeTimer = setTimeout(updateSpikes, 250);
+  }
+  async function updateSpikes() {
+    if (!glMap || !loaded) return;
+    glMap.setLayoutProperty('spikes', 'visibility', spikesOn ? 'visible' : 'none');
+    if (!spikesOn || !on) return;
+    const token = ++spikeToken;
+    const b = glMap.getBounds();
+    const s = Math.max(b.getSouth(), -85), n = Math.min(b.getNorth(), 85);
+    let w = b.getWest(), e = b.getEast();
+    if (e - w > 360) { w = -180; e = 180; }
+    const ring = [[w, s], [e, s], [e, n], [w, n]];
+    let cells;
+    try { cells = await getCells(ring, 40000); } catch (err) { console.warn('spikes:', err.message); return; }
+    if (token !== spikeToken || !glMap) return;
+    let max = 0;
+    const dens = cells.pop.map((p, i) => {
+      const a = cells.land[i] > 0.05 * cells.area[i] ? cells.land[i] : cells.area[i];
+      const d = a > 0 ? p / a : 0;
+      if (d > max) max = d;
+      return d;
+    });
+    // The tallest column is a fifth of the view's width, so spikes
+    // read well at every zoom; colour follows density on a log scale.
+    const viewKm = Math.max((e - w) * 111.195 * Math.cos(((s + n) / 2) * Math.PI / 180), (n - s) * 111.195);
+    const top = viewKm * 1000 * 0.2, lmax = Math.log10(Math.max(max, 10));
+    const hx = (cells.dx / 2) * 0.82, hy = (cells.dy / 2) * 0.82;
+    const features = [];
+    for (let i = 0; i < dens.length; i++) {
+      const d = dens[i];
+      if (!(d > 1)) continue;
+      const x = cells.lon[i], y = cells.lat[i];
+      features.push({
+        type: 'Feature',
+        properties: { h: (d / max) * top, t: Math.max(0, Math.log10(d) / lmax) },
+        geometry: { type: 'Polygon', coordinates: [[[x - hx, y - hy], [x + hx, y - hy], [x + hx, y + hy], [x - hx, y + hy], [x - hx, y - hy]]] },
+      });
+    }
+    glMap.getSource('spikes').setData({ type: 'FeatureCollection', features });
+    hint.textContent = `Population spikes: ${cells.resolution} cells, height and colour by people per km² of land (tallest ${Math.round(max).toLocaleString('en')}).`;
+  }
+  const spikesButton = document.createElement('button');
+  spikesButton.type = 'button';
+  spikesButton.className = 'view3d-spikes';
+  container.append(spikesButton);
+  const syncSpikesButton = () => { spikesButton.textContent = spikesOn ? 'Hide population spikes' : 'Show population spikes'; };
+  syncSpikesButton();
+  if (layersControl) {
+    const proxy = L.layerGroup();
+    spikesButton.addEventListener('click', () => (map.hasLayer(proxy) ? map.removeLayer(proxy) : map.addLayer(proxy)));
+    proxy.on('add', () => { spikesOn = true; if (!on) enter(); else { glMap.jumpTo({ pitch: Math.max(glMap.getPitch(), 50) }); updateSpikes(); } });
+    proxy.on('remove', () => { spikesOn = false; updateSpikes(); hint.textContent = HINT; syncSpikesButton(); });
+    proxy.on('add', syncSpikesButton);
+    layersControl.addOverlay(proxy, '<span class="swatch swatch-spikes"></span>Population spikes (3D)');
+  }
+
   async function refresh() {
     if (!glMap || !loaded || !on) return;
+    updateSpikes();
     glMap.getSource('shape').setData(shapeData());
     glMap.setPaintProperty('shape-fill', 'fill-color', colour());
     glMap.setPaintProperty('shape-line', 'line-color', colour());
