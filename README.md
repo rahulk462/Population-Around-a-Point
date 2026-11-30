@@ -46,6 +46,21 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   includes most large cities.
 - **Compares radii**: population and density at 13 radii from 100 m to 1,000 km
   around the same centre.
+- **Analysis mode**: tick "Analysis mode" under the results for six tools that
+  work on the current circle or shape:
+  - *Population vs radius*: population in 14 circles on a log scale, with the
+    fitted exponent D (P ∝ r^D; about 2 means evenly spread).
+  - *Centre of population*: the population-weighted centre and the smallest
+    circle that holds half the people, drawn on the map.
+  - *How concentrated people are*: the Lorenz curve of people against land,
+    the Gini coefficient, and the share living on the densest 10% of land.
+  - *Near a station*: people within 400 m, 800 m or 1.2 km (straight line) of
+    a railway, metro or tram station in OpenStreetMap.
+  - *People in a zone*: draw a zone, or import GeoJSON (Polygon or
+    MultiPolygon), to count the people in it and how many of them are in your
+    circle or shape.
+  - *Far from a hospital*: people farther than a chosen number of miles from
+    every hospital in OpenStreetMap.
 - Uses true geodesic circles, handles shapes that cross the antimeridian or
   contain a pole, and keeps the current shape in the URL so you can share it.
 

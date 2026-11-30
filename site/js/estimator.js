@@ -100,14 +100,14 @@ export class Estimator {
     return true;
   }
 
-  pickLevel(ring, minLevel) {
+  pickLevel(ring, minLevel, maxCells = MAX_CELLS) {
     const notes = [];
     let start = minLevel ? this.levels.findIndex((l) => l.name === minLevel) : 0;
     if (start < 0) start = 0;
     for (const lv of this.levels.slice(start)) {
       const w = this.window(lv, ring);
       const cells = Math.max(w.r1c - w.r0c, 0) * (w.c1 - w.c0);
-      if (cells > MAX_CELLS) continue;
+      if (cells > maxCells) continue;
       const tiles = this.tilesFor(lv, w).filter(([tr, tc]) => lv.tiles.has(`${tr}_${tc}`));
       if (tiles.length > MAX_TILES[lv.name]) continue;
       if (lv.name === '3ss' && !this.fineAvailable(lv, w)) {
@@ -176,6 +176,53 @@ export class Estimator {
     for (let i = 0; i < n; i++) {
       out[i] = (bytes[i] | (bytes[n + i] << 8) | (bytes[2 * n + i] << 16) | (bytes[3 * n + i] << 24)) >>> 0;
       out[i] *= s;
+    }
+    return out;
+  }
+
+  // Every populated or land cell inside a ring, for analysis: cell centres,
+  // population and land area, each already weighted by how much of the cell
+  // is inside.  Uses a grid coarse enough to stay under maxCells.
+  async cells(ring, { maxCells = 2e6 } = {}) {
+    const { lv, w } = this.pickLevel(ring, null, maxCells);
+    const T = this.T, W = lv.width360, nCols = Math.ceil(W / T);
+    const h = w.r1c - w.r0c, width = w.c1 - w.c0;
+    const out = { level: lv.name, resolution: LEVEL_LABEL[lv.name], cellKm: lv.cellKm, lat: [], lon: [], pop: [], land: [], area: [] };
+    if (h <= 0 || width <= 0) return out;
+    const needed = this.tilesFor(lv, w);
+    const withLand = this.hasLand(lv, w);
+    const tiles = new Map(), lands = new Map();
+    await Promise.all(needed.map(async ([tr, tc]) => {
+      const [t, l] = await Promise.all([this.tile(lv, tr, tc), withLand ? this.landTile(lv, tr, tc) : null]);
+      tiles.set(`${tr}_${tc}`, t);
+      lands.set(`${tr}_${tc}`, l);
+    }));
+    const local = w.pix.map(([x, y]) => [x - w.c0, y - w.r0c]);
+    const acc = coverageAccumulator(local, h, width);
+    const w1 = width + 1, R = 6371.0088, dxr = lv.dx * Math.PI / 180, ls = 1 / this.landScale;
+    for (let i = 0; i < h; i++) {
+      const g = w.r0c + i;
+      const latTop = lv.top - g * lv.dy, latBot = latTop - lv.dy;
+      const cellArea = R * R * dxr * (Math.sin(Math.min(latTop, 90) * Math.PI / 180) - Math.sin(Math.max(latBot, -90) * Math.PI / 180));
+      const tr = Math.floor(g / T), inRow = (g - tr * T) * T;
+      let c = 0;
+      for (let j = 0; j < width; j++) {
+        c += acc[i * w1 + j];
+        let f = c < 0 ? -c : c;
+        if (f < 1e-9) continue;
+        if (f > 1) f = 1;
+        const gc = w.c0 + j, tcu = Math.floor(gc / T), tc = ((tcu % nCols) + nCols) % nCols;
+        const t = tiles.get(`${tr}_${tc}`), l = lands.get(`${tr}_${tc}`);
+        const idx = inRow + (gc - tcu * T);
+        const pop = t ? t[idx] * f : 0;
+        const land = withLand ? (l ? l[idx] * ls : 0) * cellArea * f : cellArea * f;
+        if (pop <= 0 && land <= 0) continue;
+        out.lat.push((latTop + latBot) / 2);
+        out.lon.push(lv.left + (gc + 0.5) * lv.dx);
+        out.pop.push(pop);
+        out.land.push(land);
+        out.area.push(cellArea * f);
+      }
     }
     return out;
   }

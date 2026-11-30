@@ -5,6 +5,7 @@ import { setup3D } from './view3d.js';
 import { setupStreetView } from './streetview.js';
 import { addLandmarks } from './landmarks.js';
 import { vectorBase } from './basemap.js';
+import { setupAnalysis } from './analysis-ui.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -92,6 +93,7 @@ const populationToggle = L.layerGroup();
 let popOn = true;
 let view3d = null; // set up at the end, once the shapes exist
 let streetView = null;
+let analysis = null;
 
 const shapeStyle = { color: '#2463eb', weight: 2, fillColor: '#2463eb', fillOpacity: 0.12 };
 const SAT_COLOR = '#ffd23f';
@@ -241,6 +243,7 @@ async function runCircle() {
     const res = await e.circle(state.centre.lat, state.centre.lng, state.radiusKm);
     if (token !== runToken || state.mode !== 'circle') return;
     showResult(res, { sizeKm: state.radiusKm * 2 });
+    if (analysis) analysis.shapeChanged();
   } catch (err) {
     if (token === runToken) showError(err);
   }
@@ -429,6 +432,7 @@ async function runPolygon() {
     if (token !== runToken || state.mode !== 'polygon') return;
     const perim = pathLengthKm(latlngs, true);
     showResult(res, { perimeterKm: perim, sizeKm: perim / 4 });
+    if (analysis) analysis.shapeChanged();
   } catch (err) {
     if (token === runToken) showError(err);
   }
@@ -463,6 +467,7 @@ map.on('mousemove', (ev) => {
 let clickTimer = null;
 map.on('click', (ev) => {
   if (streetView && streetView.isOn()) return; // street view handles the click
+  if (analysis && analysis.capturesClicks()) return; // drawing an analysis zone
   if (!popOn) return;
   if (state.mode === 'circle') { setCentre(ev.latlng); return; }
   if (state.polyClosed) return;
@@ -485,6 +490,7 @@ map.on('click', (ev) => {
   }, 220);
 });
 map.on('dblclick', (ev) => {
+  if (analysis && analysis.capturesClicks()) return;
   if (state.mode !== 'polygon' || state.polyClosed) return;
   clearTimeout(clickTimer);
   L.DomEvent.stop(ev);
@@ -526,6 +532,7 @@ function setMode(mode) {
   }
   map.getContainer().classList.toggle('drawing', popOn && mode === 'polygon' && !state.polyClosed);
   if (view3d) view3d.refresh();
+  if (analysis) analysis.shapeChanged();
   updateHash();
 }
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => setMode(t.dataset.mode));
@@ -656,6 +663,20 @@ populationToggle.addTo(map);
 populationToggle.on('add', () => { popOn = true; setMode(state.mode); });
 populationToggle.on('remove', () => { popOn = false; setMode(state.mode); });
 map.on('overlayadd overlayremove', () => { if (view3d) view3d.refresh(); });
+
+// Analysis mode
+analysis = setupAnalysis({
+  map,
+  panel: $('analysis-slot'),
+  ready,
+  colour: shapeColour,
+  getShape: () => {
+    if (!popOn) return null;
+    if (state.mode === 'circle') return { kind: 'circle', lat: state.centre.lat, lon: state.centre.lng, radiusKm: state.radiusKm };
+    return state.polyClosed && state.poly.length >= 3 ? { kind: 'polygon', latlngs: polyLatLngs() } : null;
+  },
+  onMoveCentre: (lat, lon) => { setCentre(L.latLng(lat, lon), { pan: true }); },
+});
 
 // Start
 const initialMode = readHash() || 'circle';
