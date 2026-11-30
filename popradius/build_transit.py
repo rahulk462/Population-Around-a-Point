@@ -61,6 +61,30 @@ def overpass(query: str) -> dict:
     raise RuntimeError(f"Overpass failed: {last}")
 
 
+def simplify(coords, tol=2e-5):
+    """Douglas-Peucker in degrees (2e-5 is about 2 m), keeping the ends."""
+    if len(coords) < 3:
+        return coords
+    keep = [False] * len(coords)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(coords) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (x1, y1), (x2, y2) = coords[a], coords[b]
+        dx, dy = x2 - x1, y2 - y1
+        norm = math.hypot(dx, dy) or 1e-12
+        best, idx = -1.0, -1
+        for i in range(a + 1, b):
+            x, y = coords[i]
+            d = abs(dy * (x - x1) - dx * (y - y1)) / norm
+            if d > best:
+                best, idx = d, i
+        if best > tol:
+            keep[idx] = True
+            stack += [(a, idx), (idx, b)]
+    return [c for c, k in zip(coords, keep) if k]
+
+
 def colour_of(tags: dict) -> str | None:
     c = (tags.get("colour") or tags.get("color") or "").strip()
     if not c:
@@ -76,12 +100,137 @@ def colour_of(tags: dict) -> str | None:
     return None
 
 
-def build_city(city: dict) -> dict:
+# BBBike city extracts (OpenStreetMap, updated weekly): a dependable
+# alternative to Overpass, which is often overloaded.  Candidate names per
+# city, matched against the BBBike directory listing.
+BBBIKE = "https://download.bbbike.org/osm/bbbike/"
+BBBIKE_NAMES = {
+    "new-york": ["NewYork"], "washington": ["WashingtonDC", "Washington"], "boston": ["Boston"],
+    "philadelphia": ["Philadelphia"], "chicago": ["Chicago"], "toronto": ["Toronto"], "montreal": ["Montreal"],
+    "san-francisco": ["SanFrancisco"], "los-angeles": ["LosAngeles"], "seattle": ["Seattle"], "atlanta": ["Atlanta"],
+    "miami": ["Miami"], "mexico-city": ["MexicoCity", "Mexico"], "sao-paulo": ["SaoPaulo"],
+    "rio": ["RiodeJaneiro", "RioDeJaneiro"], "buenos-aires": ["BuenosAires"], "santiago": ["Santiago", "SantiagoDeChile"],
+    "london": ["London"], "paris": ["Paris"], "berlin": ["Berlin"], "munich": ["Muenchen", "Munich"],
+    "hamburg": ["Hamburg"], "amsterdam": ["Amsterdam"], "brussels": ["Bruxelles", "Brussels"], "madrid": ["Madrid"],
+    "barcelona": ["Barcelona"], "lisbon": ["Lisbon", "Lisboa"], "milan": ["Milano", "Milan"], "rome": ["Roma", "Rome"],
+    "vienna": ["Wien", "Vienna"], "prague": ["Praha", "Prague"], "budapest": ["Budapest"], "warsaw": ["Warsaw", "Warszawa"],
+    "stockholm": ["Stockholm"], "copenhagen": ["Copenhagen", "Kobenhavn", "Koebenhavn"], "athens": ["Athen", "Athens"],
+    "istanbul": ["Istanbul"], "moscow": ["Moscow", "Moskau"], "dubai": ["Dubai"], "cairo": ["Cairo", "Kairo"],
+    "delhi": ["Delhi", "NewDelhi"], "mumbai": ["Mumbai", "Bombay"], "bangkok": ["Bangkok"], "singapore": ["Singapore"],
+    "hong-kong": ["HongKong"], "taipei": ["Taipei"], "shanghai": ["Shanghai"], "beijing": ["Beijing"],
+    "guangzhou": ["Guangzhou", "Shenzhen"], "seoul": ["Seoul"], "tokyo": ["Tokyo"], "osaka": ["Osaka"],
+    "sydney": ["Sydney"], "melbourne": ["Melbourne"],
+}
+_bbbike_dirs = None
+
+
+def bbbike_name(slug: str) -> str | None:
+    global _bbbike_dirs
+    if _bbbike_dirs is None:
+        req = urllib.request.Request(BBBIKE, headers={"User-Agent": "population-around-a-point (GitHub Pages build)"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            _bbbike_dirs = {d.lower(): d for d in re.findall(r'href="([A-Za-z]+)/"', r.read().decode("utf-8", "replace"))}
+    for cand in BBBIKE_NAMES.get(slug, []):
+        if cand.lower() in _bbbike_dirs:
+            return _bbbike_dirs[cand.lower()]
+    return None
+
+
+def routes_from_pbf(url: str, bbox, workdir: Path, keep: bool = False) -> dict:
+    """Route relations in an OpenStreetMap extract, shaped like Overpass's
+    "out tags geom" answer."""
+    import osmium  # pip install osmium
+
+    path = workdir / url.rsplit("/", 1)[1]
+    if not path.exists():
+        req = urllib.request.Request(url, headers={"User-Agent": "population-around-a-point (GitHub Pages build)"})
+        with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as f:
+            while chunk := r.read(1 << 20):
+                f.write(chunk)
+    rels, wanted = [], set()
+    for rel in osmium.FileProcessor(str(path), osmium.osm.RELATION):
+        if rel.tags.get("type") != "route" or rel.tags.get("route") not in MODES:
+            continue
+        members = [{"type": "way", "ref": m.ref, "role": m.role} for m in rel.members if m.type == "w"]
+        wanted.update(m["ref"] for m in members)
+        rels.append({"tags": dict(rel.tags), "members": members})
+    s, w, n, e = bbox
+    geoms, lanes = {}, []
+    fp = osmium.FileProcessor(str(path), osmium.osm.NODE | osmium.osm.WAY).with_locations()
+    for obj in fp:
+        if not obj.is_way():
+            continue
+        lane = lane_kind(obj.tags)
+        if obj.id not in wanted and not lane:
+            continue
+        pts = []
+        for nd in obj.nodes:
+            if not nd.location.valid():
+                continue
+            lat, lon = nd.location.lat, nd.location.lon
+            pts.append({"lat": lat, "lon": lon} if s <= lat <= n and w <= lon <= e else None)
+        if obj.id in wanted:
+            geoms[obj.id] = pts
+        for kind in lane:
+            lanes.append((kind, pts))
+    for rel in rels:
+        for m in rel["members"]:
+            m["geometry"] = geoms.get(m["ref"])
+    if keep is False:
+        path.unlink(missing_ok=True)
+    return {"elements": rels, "lanes": lanes}
+
+
+LANE_VALUES = {"lane", "track", "opposite_lane", "opposite_track"}
+
+
+def lane_kind(tags) -> list[str]:
+    """Which of "bike" and "bus" a way carries a lane or path for."""
+    out = []
+    hw = tags.get("highway", "")
+    if hw == "cycleway" or any(tags.get(k, "") in LANE_VALUES for k in ("cycleway", "cycleway:left", "cycleway:right", "cycleway:both")) \
+            or (hw == "path" and tags.get("bicycle") == "designated"):
+        out.append("bike")
+    if hw == "busway" or any(tags.get(k, "") in ("lane", "opposite_lane") for k in ("busway", "busway:left", "busway:right", "busway:both")) \
+            or any("designated" in tags.get(k, "") for k in ("bus:lanes", "lanes:bus", "bus:lanes:forward", "bus:lanes:backward", "lanes:psv", "psv:lanes")):
+        out.append("bus")
+    return out
+
+
+def lane_features(lanes) -> dict:
+    feats = []
+    for kind, pts in lanes:
+        coords, prev = [], None
+        for p in pts + [None]:
+            if p is None:
+                if len(coords) >= 2:
+                    feats.append({"type": "Feature", "properties": {"m": kind},
+                                  "geometry": {"type": "LineString", "coordinates": simplify(coords, 4e-5)}})
+                coords, prev = [], None
+                continue
+            pt = [round(p["lon"], 5), round(p["lat"], 5)]
+            if pt != prev:
+                coords.append(pt)
+            prev = pt
+    return {"type": "FeatureCollection", "features": feats}
+
+
+def build_city(city: dict, workdir: Path | None = None) -> dict:
     s, w, n, e = city["bbox"]
-    q = (f'[out:json][timeout:360][maxsize:1073741824];'
-         f'relation["type"="route"]["route"~"^(subway|monorail|light_rail|tram|train)$"]({s},{w},{n},{e});'
-         f'out tags geom({s},{w},{n},{e});')
-    data = overpass(q)
+    data = None
+    if workdir is not None:
+        try:
+            name = bbbike_name(city["slug"])
+            if name:
+                log.info("%s: BBBike extract %s", city["slug"], name)
+                data = routes_from_pbf(f"{BBBIKE}{name}/{name}.osm.pbf", city["bbox"], workdir)
+        except Exception as exc:
+            log.warning("%s: BBBike failed (%s), trying Overpass", city["slug"], exc)
+    if data is None:
+        q = (f'[out:json][timeout:360][maxsize:1073741824];'
+             f'relation["type"="route"]["route"~"^(subway|monorail|light_rail|tram|train)$"]({s},{w},{n},{e});'
+             f'out tags geom({s},{w},{n},{e});')
+        data = overpass(q)
     seen = set()
     features = []
     for rel in data.get("elements", []):
@@ -117,9 +266,11 @@ def build_city(city: dict) -> dict:
                 features.append((mode, colour, ref, name, coords))
     fc = {"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {"m": mode, "c": colour, "r": ref, "n": name},
-         "geometry": {"type": "LineString", "coordinates": coords}}
+         "geometry": {"type": "LineString", "coordinates": simplify(coords)}}
         for mode, colour, ref, name, coords in features
     ]}
+    if data.get("lanes"):
+        fc["lanes"] = lane_features(data["lanes"])
     return fc
 
 
@@ -130,9 +281,12 @@ def main(argv=None):
     p.add_argument("--out", type=Path, default=ROOT / "site" / "data" / "transit")
     p.add_argument("--only", nargs="*")
     p.add_argument("--pause", type=float, default=10.0, help="seconds between cities, to be kind to Overpass")
+    p.add_argument("--overpass-only", action="store_true", help="skip BBBike extracts")
+    p.add_argument("--workdir", type=Path, default=ROOT / "data" / "osm")
     args = p.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     args.out.mkdir(parents=True, exist_ok=True)
+    args.workdir.mkdir(parents=True, exist_ok=True)
     cities = read_cities(args.cities)
     if args.only:
         cities = [c for c in cities if c["slug"] in args.only]
@@ -141,16 +295,21 @@ def main(argv=None):
     failed = []
     for i, city in enumerate(cities):
         try:
-            fc = build_city(city)
+            fc = build_city(city, None if args.overpass_only else args.workdir)
         except Exception as exc:
             log.error("%s: %s", city["slug"], exc)
             failed.append(city["slug"])
             continue
+        lanes = fc.pop("lanes", None)
         path = args.out / f"{city['slug']}.json"
         path.write_text(json.dumps(fc, separators=(",", ":")), encoding="utf-8")
         counts = {}
-        for f in fc["features"]:
+        for f in fc["features"] + (lanes["features"] if lanes else []):
             counts[f["properties"]["m"]] = counts.get(f["properties"]["m"], 0) + 1
+        if lanes:
+            lp = args.out / f"{city['slug']}.lanes.json"
+            lp.write_text(json.dumps(lanes, separators=(",", ":")), encoding="utf-8")
+            log.info("%s: lanes %.1f MB", city["slug"], lp.stat().st_size / 1e6)
         log.info("%s: %s, %.1f MB", city["slug"], counts, path.stat().st_size / 1e6)
         index[city["slug"]] = {**city, "modes": sorted(counts)}
         index_path.write_text(json.dumps({"cities": list(index.values())}, indent=0))

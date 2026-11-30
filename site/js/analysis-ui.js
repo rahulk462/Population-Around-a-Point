@@ -480,13 +480,9 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
     body.hidden = !on;
     section.classList.toggle('on', on);
     if (!on && drawing) { draft = []; finishDraw(); }
-    try { localStorage.setItem('analysis', on ? '1' : '0'); } catch (e) { /* storage unavailable */ }
     showGroups();
     if (on) refreshAll();
   });
-  try {
-    if (localStorage.getItem('analysis') === '1') { toggle.checked = true; toggle.dispatchEvent(new Event('change')); }
-  } catch (e) { /* storage unavailable */ }
 
   let timer = null;
   function refreshAll() {
@@ -498,7 +494,13 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
     timer = setTimeout(refreshAll, 400);
   }
 
-  return { shapeChanged, capturesClicks: () => drawing, isOn: () => on };
+  function setOn(v) {
+    if (toggle.checked === v) return;
+    toggle.checked = v;
+    toggle.dispatchEvent(new Event('change'));
+  }
+
+  return { shapeChanged, capturesClicks: () => drawing, isOn: () => on, setOn, section };
 }
 
 // ---- Charts (inline SVG, coloured from the page's theme) ------------------
