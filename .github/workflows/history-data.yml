@@ -1,0 +1,50 @@
+name: Build history data
+# 1 km population grids for every GHS-POP epoch (1975 to 2030), for the
+# change over time slider.  Published to the history-data branch (Pages is
+# near its 1 GB limit) and loaded by the site from there.  Run by hand, or
+# when the builder changes.
+on:
+  workflow_dispatch:
+    inputs:
+      years:
+        description: "Years to rebuild, separated by spaces (for example: 1975 2030). Leave empty for all."
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths: ["popradius/build_history.py"]
+permissions:
+  contents: write
+concurrency:
+  group: history-data
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Start from the last published data
+        run: |
+          mkdir -p history
+          if git fetch --depth 1 origin history-data; then
+            git --work-tree=history checkout FETCH_HEAD -- . && git reset -q
+          fi
+      - name: Build
+        env:
+          YEARS: ${{ github.event.inputs.years }}
+        run: |
+          if [ -n "$YEARS" ]; then python -m popradius.build_history --out history --years $YEARS
+          else python -m popradius.build_history --out history; fi
+      - name: Publish to the history-data branch
+        run: |
+          cd history
+          du -sh .
+          git init -q -b history-data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "History data $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" history-data
