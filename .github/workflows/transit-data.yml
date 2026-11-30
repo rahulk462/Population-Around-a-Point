@@ -4,11 +4,16 @@ name: Build transit data
 # Pages, which is near its 1 GB limit) and loaded by the site from there.
 on:
   workflow_dispatch:
+    inputs:
+      cities:
+        description: "Cities to rebuild, separated by spaces (for example: london paris). Leave empty for all."
+        required: false
+        default: ""
   schedule:
     - cron: "17 4 * * 1"  # weekly, Monday morning UTC
   push:
     branches: [main]
-    paths: ["popradius/build_transit.py", "config/transit_cities.txt", ".github/workflows/transit-data.yml"]
+    paths: ["popradius/build_transit.py", "config/transit_cities.txt"]
 permissions:
   contents: write
 concurrency:
@@ -30,7 +35,12 @@ jobs:
           if git fetch --depth 1 origin transit-data; then
             git --work-tree=site/data/transit checkout FETCH_HEAD -- . && git reset -q
           fi
-      - run: python -m popradius.build_transit --pause 1
+      - name: Build
+        env:
+          CITIES: ${{ github.event.inputs.cities }}
+        run: |
+          if [ -n "$CITIES" ]; then python -m popradius.build_transit --pause 1 --only $CITIES
+          else python -m popradius.build_transit --pause 1; fi
       - name: Publish to the transit-data branch
         run: |
           cd site/data/transit
