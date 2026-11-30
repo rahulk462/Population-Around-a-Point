@@ -3,6 +3,7 @@ import { EARTH_RADIUS_KM, geodesicCircle, pathLengthKm } from './geometry.js';
 import { addRailOverlays } from './rail.js';
 import { setup3D } from './view3d.js';
 import { setupStreetView } from './streetview.js';
+import { addLandmarks } from './landmarks.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -80,6 +81,7 @@ if (!baseLayers[baseName]) baseName = 'Map';
 baseLayers[baseName].addTo(map);
 const layersControl = L.control.layers(baseLayers, null, { position: 'topright', collapsed: window.innerWidth < 760 }).addTo(map);
 const rail = addRailOverlays(map, layersControl);
+addLandmarks(map, layersControl);
 let view3d = null; // set up at the end, once the shapes exist
 let streetView = null;
 

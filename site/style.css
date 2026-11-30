@@ -197,3 +197,4 @@ tbody tr:hover { background: var(--accent-soft); }
 .streetview-close { position: absolute; z-index: 10; top: 8px; right: 8px; }
 .leaflet-container.streetview-mode { cursor: pointer; }
 .streetview-toggle { display: block; margin-top: 6px; }
+.swatch-landmark { width: 10px; height: 10px; border-radius: 50%; background: #fff; border: 2.5px solid #e8590c; }
