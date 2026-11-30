@@ -53,6 +53,18 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   (Eiffel Tower, Statue of Liberty, Big Ben, Colosseum, Sydney Opera House, Taj
   Mahal, the Giza pyramids, Gateway Arch and more), built from basic shapes in
   `site/js/models3d.js`, replace OpenStreetMap's block buildings there.
+- **Night lights**: NASA's Black Marble (2016) as a base map.
+- **Population spikes (3D)**: a layer that opens the 3D view with a column per
+  grid cell, its height and colour set by people per km² of land.
+- **Change over time** (Free exploration): a 1975–2030 slider, with a play
+  button, colours the map by density for each GHS-POP epoch and counts the
+  people in view. The 1 km grids are built by
+  `.github/workflows/history-data.yml` (`popradius/build_history.py`) into the
+  `history-data` branch.
+- **Play: guess the population**: ten circles from the world, a continent or
+  any country. Guess the population of each; a perfect guess scores 100, a
+  guess off by 10× scores 50. Later rounds use odd sizes, quieter places and
+  bare satellite imagery.
 - **Compares radii**: population and density at 13 radii from 100 m to 1,000 km
   around the same centre.
 - **Analysis mode**: tick "Analysis mode" under the results for six tools that
@@ -63,6 +75,9 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
     circle that holds half the people, drawn on the map.
   - *How concentrated people are*: the Lorenz curve of people against land,
     the Gini coefficient, and the share living on the densest 10% of land.
+  - *Within a travel time*: the area reachable in 5 to 60 minutes on foot, by
+    bike or by car (Valhalla routing on OpenStreetMap, FOSSGIS public server),
+    and the people in it.
   - *Near a station*: people within 400 m, 800 m or 1.2 km (straight line) of
     a railway, metro or tram station in OpenStreetMap.
   - *People in a zone*: draw a zone, or import GeoJSON (Polygon or
