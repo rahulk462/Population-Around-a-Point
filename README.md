@@ -27,8 +27,7 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   satellite imagery (Esri World Imagery) and satellite with labels.
 - **Population area on/off**: untick "Population area" in the layer list to
   hide the circle or shape and explore the map freely.
-- **Rail overlays**: switch and turn
-  on metro/subway, heavy rail and light rail/tram lines. In about 50 major
+- **Rail overlays**: turn on metro/subway, heavy rail and light rail/tram lines. In about 50 major
   cities the lines are pre-built from OpenStreetMap route relations with
   their official line colours and show from further out (heavy rail from
   region level, metro and light rail from city level; see
