@@ -5,6 +5,7 @@
 import { railStyleLayers, RAIL_LAYERS, setRailTheme, setRailVisibility } from './rail.js';
 import { landmarkLayers } from './landmarks.js';
 import { muteRoads } from './basemap.js';
+import { addLandmarkModels } from './models3d.js';
 
 const STYLES = {
   light: 'https://tiles.openfreemap.org/styles/liberty',
@@ -95,6 +96,8 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
       if (dark) layer.paint['text-halo-color'] = '#1d2330';
       glMap.addLayer(layer);
     }
+    // 3D models of famous landmarks, under the labels.
+    addLandmarkModels(glMap, '3d-landmark-badge').catch((e) => console.warn('3D landmark models:', e.message));
     glMap.addLayer({ id: 'shape-fill', type: 'fill', source: 'shape', paint: { 'fill-color': colour(), 'fill-opacity': 0.12 } });
     glMap.addLayer({ id: 'shape-line', type: 'line', source: 'shape', paint: { 'line-color': colour(), 'line-width': 3 } });
     loaded = true;
@@ -177,5 +180,5 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
   }
 
   rail.onChange(() => refresh());
-  return { refresh, isOn: () => on, exit };
+  return { refresh, isOn: () => on, exit, glMap: () => glMap };
 }
