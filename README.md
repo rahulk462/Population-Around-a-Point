@@ -27,6 +27,9 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   on metro/subway, heavy rail and light rail/tram lines (OpenStreetMap data
   from OpenFreeMap vector tiles; metro lines appear at street-level zooms),
   or every railway at any zoom from OpenRailwayMap.
+- **Street view**: the Street view button shows where Mapillary has
+  street-level photos (green lines) and opens the nearest photo where you
+  click. The Mapillary client token lives in `site/config.js`.
 - **3D view**: the 3D button tilts the map and extrudes buildings to their
   heights (OpenStreetMap buildings via OpenFreeMap), with the current circle
   or shape drawn on it. Works wherever OpenStreetMap has buildings, which

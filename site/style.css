@@ -186,3 +186,14 @@ tbody tr:hover { background: var(--accent-soft); }
   font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.25);
 }
 .swatch-multi { background: linear-gradient(90deg, #d6336c 0 33%, #ff8c00 33% 66%, #0c8a64 66%); }
+
+/* Street view */
+.streetview {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 50%; z-index: 1000;
+  background: #111; border-top: 2px solid #05cb63;
+}
+.streetview[hidden] { display: none; }
+.streetview-viewer { position: absolute; inset: 0; }
+.streetview-close { position: absolute; z-index: 10; top: 8px; right: 8px; }
+.leaflet-container.streetview-mode { cursor: pointer; }
+.streetview-toggle { display: block; margin-top: 6px; }
