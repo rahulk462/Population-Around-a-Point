@@ -44,6 +44,15 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   heights (OpenStreetMap buildings via OpenFreeMap), with the current circle
   or shape drawn on it. Works wherever OpenStreetMap has buildings, which
   includes most large cities.
+- **Start screen**: each time it opens, choose Population around a point,
+  Analysis, or Free exploration (just the map). "Change mode" brings it back.
+- **Bike and bus lanes**: layer toggles from zoom 12. Separate bike paths and
+  bus-only roads come from the map tiles everywhere; in about 50 major cities,
+  lanes painted on ordinary streets come from the weekly transit data too.
+- **3D landmarks**: in the 3D view, simple models of 18 famous landmarks
+  (Eiffel Tower, Statue of Liberty, Big Ben, Colosseum, Sydney Opera House, Taj
+  Mahal, the Giza pyramids, Gateway Arch and more), built from basic shapes in
+  `site/js/models3d.js`, replace OpenStreetMap's block buildings there.
 - **Compares radii**: population and density at 13 radii from 100 m to 1,000 km
   around the same centre.
 - **Analysis mode**: tick "Analysis mode" under the results for six tools that
@@ -162,6 +171,15 @@ because it downloads about 6 GB from the JRC; later builds reuse cached tiles.
 
 One-time setup: in the repository's **Settings > Pages**, set **Source** to
 **GitHub Actions**.
+
+Coloured rail routes and bike/bus lanes for the cities in
+`config/transit_cities.txt` are built by `.github/workflows/transit-data.yml`
+from [BBBike](https://download.bbbike.org/osm/bbbike/) OpenStreetMap city
+extracts, and published to the `transit-data` branch (kept out of Pages, which
+is near its 1 GB limit). It runs every Monday; to run it by hand, open
+**Actions > Build transit data > Run workflow**, optionally listing cities
+(for example `london paris`), or run
+`gh workflow run transit-data.yml -f cities="london paris"`.
 
 ## Tests
 
