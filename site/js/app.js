@@ -678,6 +678,35 @@ analysis = setupAnalysis({
   onMoveCentre: (lat, lon) => { setCentre(L.latLng(lat, lon), { pan: true }); },
 });
 
+// Start screen: pick a mode each time the app opens.
+function startMode(m) {
+  document.body.classList.toggle('explore', m === 'explore');
+  if (m === 'explore') map.removeLayer(populationToggle);
+  else populationToggle.addTo(map);
+  analysis.setOn(m === 'analysis');
+  if (m === 'analysis') {
+    const first = analysis.section.querySelector('.an-card');
+    if (first && !first.open) first.open = true;
+    analysis.section.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  } else {
+    $('panel').scrollTop = 0;
+  }
+  $('start').hidden = true;
+  try { localStorage.setItem('startMode', m); } catch (e) { /* storage unavailable */ }
+}
+function showStart() {
+  $('start').hidden = false;
+  let last = 'population';
+  try { last = localStorage.getItem('startMode') || last; } catch (e) { /* storage unavailable */ }
+  const btn = document.querySelector(`.start-option[data-start="${last}"]`) || document.querySelector('.start-option');
+  btn.focus();
+}
+for (const b of document.querySelectorAll('.start-option')) b.addEventListener('click', () => startMode(b.dataset.start));
+$('start').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') startMode('population'); });
+$('mode-switch').addEventListener('click', showStart);
+$('explore-pop').addEventListener('click', () => startMode('population'));
+showStart();
+
 // Start
 const initialMode = readHash() || 'circle';
 syncRadiusInputs();

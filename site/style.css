@@ -248,3 +248,21 @@ tbody tr:hover { background: var(--accent-soft); }
 .an-chart .equal { stroke: var(--muted); stroke-width: 1.25; stroke-dasharray: 4 4; }
 .an-chart .area { fill: var(--accent-soft); stroke: none; }
 .an-centre-icon { width: 14px; height: 14px; margin: 2px; background: #e8590c; border: 2px solid #fff; transform: rotate(45deg); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); }
+
+/* Start screen */
+.start { position: fixed; inset: 0; z-index: 3000; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(15, 18, 24, 0.55); backdrop-filter: blur(3px); }
+.start[hidden] { display: none; }
+.start-card { background: var(--panel); color: var(--text); border-radius: 14px; padding: 22px; width: min(720px, 100%); max-height: calc(100vh - 32px); overflow: auto; box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35); }
+.start-card h2 { margin: 0 0 14px; font-size: 20px; }
+.start-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.start-option { display: flex; flex-direction: column; gap: 6px; text-align: left; align-items: flex-start; padding: 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--field); color: var(--text); cursor: pointer; font-weight: 400; }
+.start-option strong { font-size: 16px; color: var(--accent); }
+.start-option span { font-size: 13.5px; color: var(--muted); line-height: 1.4; }
+.start-option:hover, .start-option:focus-visible { border-color: var(--accent); background: var(--accent-soft); outline: none; }
+@media (max-width: 640px) { .start-options { grid-template-columns: 1fr; } }
+.mode-switch { margin-top: 6px; padding: 3px 10px; font-size: 13px; }
+.explore-note { display: none; font-size: 14px; color: var(--muted); margin: 0 0 12px; }
+.link-button { background: none; border: 0; padding: 0; color: var(--accent); text-decoration: underline; cursor: pointer; font-size: inherit; }
+body.explore .explore-note { display: block; }
+body.explore .tabs, body.explore #circle-controls, body.explore #polygon-controls, body.explore #result,
+body.explore #compare-section, body.explore #analysis-section { display: none !important; }

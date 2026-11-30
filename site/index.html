@@ -10,12 +10,33 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <div class="start" id="start" role="dialog" aria-modal="true" aria-labelledby="start-title">
+    <div class="start-card">
+      <h2 id="start-title">What would you like to do?</h2>
+      <div class="start-options">
+        <button type="button" class="start-option" data-start="population">
+          <strong>Population around a point</strong>
+          <span>Count the people inside a circle of any size, or a shape you draw.</span>
+        </button>
+        <button type="button" class="start-option" data-start="analysis">
+          <strong>Analysis</strong>
+          <span>The population tools plus charts: how people spread out with distance, where they are centred, how concentrated they are, and who is near a station or far from a hospital.</span>
+        </button>
+        <button type="button" class="start-option" data-start="explore">
+          <strong>Free exploration</strong>
+          <span>Just the map: rail lines, landmarks, satellite, dark mode, street view and 3D.</span>
+        </button>
+      </div>
+    </div>
+  </div>
   <main class="layout">
     <aside class="panel" id="panel">
       <header class="panel-head">
         <h1>Population Around a Point</h1>
         <p class="sub">How many people live inside a circle or a shape you draw. 2025 estimates.</p>
+        <button type="button" class="secondary mode-switch" id="mode-switch">Change mode</button>
       </header>
+      <p class="explore-note" id="explore-note">Free exploration: search for a place, and use the layer list on the map for rail, landmarks, satellite, the dark map, street view and 3D. <button type="button" class="link-button" id="explore-pop">Count people here</button></p>
 
       <form class="search" id="search">
         <input id="search-input" type="search" placeholder="Search for a place" aria-label="Search for a place" autocomplete="off">

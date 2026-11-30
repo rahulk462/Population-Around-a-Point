@@ -61,6 +61,30 @@ def overpass(query: str) -> dict:
     raise RuntimeError(f"Overpass failed: {last}")
 
 
+def simplify(coords, tol=2e-5):
+    """Douglas-Peucker in degrees (2e-5 is about 2 m), keeping the ends."""
+    if len(coords) < 3:
+        return coords
+    keep = [False] * len(coords)
+    keep[0] = keep[-1] = True
+    stack = [(0, len(coords) - 1)]
+    while stack:
+        a, b = stack.pop()
+        (x1, y1), (x2, y2) = coords[a], coords[b]
+        dx, dy = x2 - x1, y2 - y1
+        norm = math.hypot(dx, dy) or 1e-12
+        best, idx = -1.0, -1
+        for i in range(a + 1, b):
+            x, y = coords[i]
+            d = abs(dy * (x - x1) - dx * (y - y1)) / norm
+            if d > best:
+                best, idx = d, i
+        if best > tol:
+            keep[idx] = True
+            stack += [(a, idx), (idx, b)]
+    return [c for c, k in zip(coords, keep) if k]
+
+
 def colour_of(tags: dict) -> str | None:
     c = (tags.get("colour") or tags.get("color") or "").strip()
     if not c:
@@ -112,7 +136,7 @@ def bbbike_name(slug: str) -> str | None:
     return None
 
 
-def routes_from_pbf(url: str, bbox, workdir: Path) -> dict:
+def routes_from_pbf(url: str, bbox, workdir: Path, keep: bool = False) -> dict:
     """Route relations in an OpenStreetMap extract, shaped like Overpass's
     "out tags geom" answer."""
     import osmium  # pip install osmium
@@ -131,22 +155,64 @@ def routes_from_pbf(url: str, bbox, workdir: Path) -> dict:
         wanted.update(m["ref"] for m in members)
         rels.append({"tags": dict(rel.tags), "members": members})
     s, w, n, e = bbox
-    geoms = {}
+    geoms, lanes = {}, []
     fp = osmium.FileProcessor(str(path), osmium.osm.NODE | osmium.osm.WAY).with_locations()
     for obj in fp:
-        if obj.is_way() and obj.id in wanted:
-            pts = []
-            for nd in obj.nodes:
-                if not nd.location.valid():
-                    continue
-                lat, lon = nd.location.lat, nd.location.lon
-                pts.append({"lat": lat, "lon": lon} if s <= lat <= n and w <= lon <= e else None)
+        if not obj.is_way():
+            continue
+        lane = lane_kind(obj.tags)
+        if obj.id not in wanted and not lane:
+            continue
+        pts = []
+        for nd in obj.nodes:
+            if not nd.location.valid():
+                continue
+            lat, lon = nd.location.lat, nd.location.lon
+            pts.append({"lat": lat, "lon": lon} if s <= lat <= n and w <= lon <= e else None)
+        if obj.id in wanted:
             geoms[obj.id] = pts
+        for kind in lane:
+            lanes.append((kind, pts))
     for rel in rels:
         for m in rel["members"]:
             m["geometry"] = geoms.get(m["ref"])
-    path.unlink(missing_ok=True)
-    return {"elements": rels}
+    if keep is False:
+        path.unlink(missing_ok=True)
+    return {"elements": rels, "lanes": lanes}
+
+
+LANE_VALUES = {"lane", "track", "opposite_lane", "opposite_track"}
+
+
+def lane_kind(tags) -> list[str]:
+    """Which of "bike" and "bus" a way carries a lane or path for."""
+    out = []
+    hw = tags.get("highway", "")
+    if hw == "cycleway" or any(tags.get(k, "") in LANE_VALUES for k in ("cycleway", "cycleway:left", "cycleway:right", "cycleway:both")) \
+            or (hw == "path" and tags.get("bicycle") == "designated"):
+        out.append("bike")
+    if hw == "busway" or any(tags.get(k, "") in ("lane", "opposite_lane") for k in ("busway", "busway:left", "busway:right", "busway:both")) \
+            or any("designated" in tags.get(k, "") for k in ("bus:lanes", "lanes:bus", "bus:lanes:forward", "bus:lanes:backward", "lanes:psv", "psv:lanes")):
+        out.append("bus")
+    return out
+
+
+def lane_features(lanes) -> dict:
+    feats = []
+    for kind, pts in lanes:
+        coords, prev = [], None
+        for p in pts + [None]:
+            if p is None:
+                if len(coords) >= 2:
+                    feats.append({"type": "Feature", "properties": {"m": kind},
+                                  "geometry": {"type": "LineString", "coordinates": simplify(coords, 4e-5)}})
+                coords, prev = [], None
+                continue
+            pt = [round(p["lon"], 5), round(p["lat"], 5)]
+            if pt != prev:
+                coords.append(pt)
+            prev = pt
+    return {"type": "FeatureCollection", "features": feats}
 
 
 def build_city(city: dict, workdir: Path | None = None) -> dict:
@@ -200,9 +266,11 @@ def build_city(city: dict, workdir: Path | None = None) -> dict:
                 features.append((mode, colour, ref, name, coords))
     fc = {"type": "FeatureCollection", "features": [
         {"type": "Feature", "properties": {"m": mode, "c": colour, "r": ref, "n": name},
-         "geometry": {"type": "LineString", "coordinates": coords}}
+         "geometry": {"type": "LineString", "coordinates": simplify(coords)}}
         for mode, colour, ref, name, coords in features
     ]}
+    if data.get("lanes"):
+        fc["lanes"] = lane_features(data["lanes"])
     return fc
 
 
@@ -232,11 +300,16 @@ def main(argv=None):
             log.error("%s: %s", city["slug"], exc)
             failed.append(city["slug"])
             continue
+        lanes = fc.pop("lanes", None)
         path = args.out / f"{city['slug']}.json"
         path.write_text(json.dumps(fc, separators=(",", ":")), encoding="utf-8")
         counts = {}
-        for f in fc["features"]:
+        for f in fc["features"] + (lanes["features"] if lanes else []):
             counts[f["properties"]["m"]] = counts.get(f["properties"]["m"], 0) + 1
+        if lanes:
+            lp = args.out / f"{city['slug']}.lanes.json"
+            lp.write_text(json.dumps(lanes, separators=(",", ":")), encoding="utf-8")
+            log.info("%s: lanes %.1f MB", city["slug"], lp.stat().st_size / 1e6)
         log.info("%s: %s, %.1f MB", city["slug"], counts, path.stat().st_size / 1e6)
         index[city["slug"]] = {**city, "modes": sorted(counts)}
         index_path.write_text(json.dumps({"cities": list(index.values())}, indent=0))
