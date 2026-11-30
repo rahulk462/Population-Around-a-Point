@@ -1,6 +1,7 @@
 import { Estimator, LEVEL_LABEL } from './estimator.js';
 import { EARTH_RADIUS_KM, geodesicCircle, pathLengthKm } from './geometry.js';
 import { addRailOverlays } from './rail.js';
+import { setup3D } from './view3d.js';
 
 const L = window.L;
 const $ = (id) => document.getElementById(id);
@@ -77,7 +78,8 @@ try { baseName = localStorage.getItem('basemap') || 'Map'; } catch (e) { /* stor
 if (!baseLayers[baseName]) baseName = 'Map';
 baseLayers[baseName].addTo(map);
 const layersControl = L.control.layers(baseLayers, null, { position: 'topright', collapsed: window.innerWidth < 760 }).addTo(map);
-addRailOverlays(map, layersControl);
+const rail = addRailOverlays(map, layersControl);
+let view3d = null; // set up at the end, once the shapes exist
 
 const shapeStyle = { color: '#2463eb', weight: 2, fillColor: '#2463eb', fillOpacity: 0.12 };
 const SAT_COLOR = '#ffd23f';
@@ -185,6 +187,7 @@ function drawCircle() {
     while (lng - state.centre.lng < -180) lng += 360;
     radiusMarker.setLatLng([edge.lat, lng]);
   }
+  if (view3d) view3d.refresh();
 }
 
 function syncRadiusInputs() {
@@ -381,6 +384,7 @@ function redrawPoly() {
   $('poly-hint').hidden = state.polyClosed;
   $('poly-edit-hint').hidden = !state.polyClosed;
   map.getContainer().classList.toggle('drawing', state.mode === 'polygon' && !state.polyClosed);
+  if (view3d) view3d.refresh();
 }
 
 function onPolyChanged() {
@@ -598,6 +602,20 @@ map.on('baselayerchange', (ev) => {
   try { localStorage.setItem('basemap', ev.name); } catch (e) { /* storage unavailable */ }
 });
 applyShapeColour(baseName);
+
+// 3D view
+view3d = setup3D({
+  map,
+  container: $('map3d'),
+  rail,
+  colour: () => shapeStyle.color,
+  getShape: () => {
+    if (state.mode === 'circle') {
+      return geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 360);
+    }
+    return state.poly.length >= 3 ? state.poly.map((p) => [p.lng, p.lat]) : null;
+  },
+});
 
 // Start
 const initialMode = readHash() || 'circle';

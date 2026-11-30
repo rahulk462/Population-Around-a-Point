@@ -25,7 +25,12 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
 - **Satellite view and rail overlays**: switch between the street map,
   satellite imagery (Esri World Imagery) and satellite with labels, and turn
   on metro/subway, heavy rail and light rail/tram lines (OpenStreetMap data
-  via the Overpass API, loaded for the area on screen).
+  from OpenFreeMap vector tiles; metro lines appear at street-level zooms),
+  or every railway at any zoom from OpenRailwayMap.
+- **3D view**: the 3D button tilts the map and extrudes buildings to their
+  heights (OpenStreetMap buildings via OpenFreeMap), with the current circle
+  or shape drawn on it. Works wherever OpenStreetMap has buildings, which
+  includes most large cities.
 - **Compares radii**: population and density at 13 radii from 100 m to 1,000 km
   around the same centre.
 - Uses true geodesic circles, handles shapes that cross the antimeridian or

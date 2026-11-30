@@ -52,7 +52,26 @@ a { color: var(--accent); }
   flex-direction: column;
   gap: 18px;
 }
-.map { flex: 1; min-width: 0; }
+.map-wrap { flex: 1; min-width: 0; position: relative; }
+.map { position: absolute; inset: 0; }
+.map.hidden-for-3d { visibility: hidden; }
+.map3d { position: absolute; inset: 0; background: #e9e6df; }
+.map3d[hidden] { display: none; }
+.view3d-map { position: absolute; inset: 0; }
+.view3d-back {
+  position: absolute; z-index: 2; top: 10px; left: 10px;
+  box-shadow: 0 1px 4px rgba(0,0,0,0.3);
+}
+.view3d-hint {
+  position: absolute; z-index: 2; bottom: 10px; left: 10px; max-width: 60%;
+  background: rgba(255,255,255,0.92); color: #1d2330; padding: 4px 10px; border-radius: 6px; font-size: 12px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+.view3d-toggle {
+  background: #fff; color: #1d2330; border: 2px solid rgba(0,0,0,0.2); border-radius: 4px;
+  font-weight: 700; padding: 4px 8px; font-size: 13px; background-clip: padding-box;
+}
+.view3d-toggle.active { background: var(--accent); color: #fff; }
 
 h1 { font-size: 20px; margin: 0 0 4px; letter-spacing: -0.01em; }
 h2 { font-size: 15px; margin: 0; }
@@ -155,7 +174,7 @@ tbody tr:hover { background: var(--accent-soft); }
 @media (max-width: 760px) {
   .layout { flex-direction: column-reverse; }
   .panel { width: 100%; flex: 1 1 auto; border-right: 0; border-top: 1px solid var(--line); padding: 16px; }
-  .map { flex: 0 0 52vh; }
+  .map-wrap { flex: 0 0 52vh; }
   .pop { font-size: 28px; }
 }
 
@@ -166,3 +185,4 @@ tbody tr:hover { background: var(--accent-soft); }
   background: rgba(255, 255, 255, 0.92); color: #1d2330; padding: 4px 10px; border-radius: 6px;
   font-size: 12px; box-shadow: 0 1px 3px rgba(0,0,0,0.25);
 }
+.swatch-multi { background: linear-gradient(90deg, #d6336c 0 33%, #ff8c00 33% 66%, #0c8a64 66%); }
