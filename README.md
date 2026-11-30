@@ -1,0 +1,129 @@
+# Population Around a Point
+
+Estimate how many people live within any distance of a point, or inside any
+shape you draw on a map. It runs entirely in the browser, so it can be hosted
+on GitHub Pages with no server.
+
+Inspired by Tom Forth's
+[circle population tool](https://tomforth.co.uk/circlepopulations/), which uses
+a 1 km grid and limits the radius to 3 to 50 km. This version:
+
+- **Accepts any radius from 10 m to over 5,000 km.** Small shapes use a 100 m
+  grid where it is loaded; large shapes switch to coarser grids (1 km, 9 km,
+  55 km) so they still take well under a second to calculate.
+- **Counts edge cells in proportion to how much of each cell is inside the
+  shape**, so a 300 m circle on a 1 km grid gives a sensible answer instead of
+  0 or a whole cell's population.
+- **Lets you draw a shape point by point** (like Google Earth's polygon tool),
+  then drag, insert and remove points, and see its population, area and
+  perimeter update.
+- **Compares radii**: population and density at 13 radii from 100 m to 1,000 km
+  around the same centre.
+- Uses true geodesic circles, handles shapes that cross the antimeridian or
+  contain a pole, and keeps the current shape in the URL so you can share it.
+
+## Using it
+
+Open the GitHub Pages site (once Pages is switched on, see below):
+`https://rahulk462.github.io/Population-Around-a-Point/`
+
+- **Circle**: click the map to place the centre. Type a radius (metres, km or
+  miles), use the slider or presets, or drag the white handle on the edge.
+- **Draw a shape**: click to add points. Click the first point, double-click,
+  or press Finish to close the shape. Then drag points to move them, drag a
+  faint midpoint to add one, and right-click a point to remove it.
+
+## Data
+
+[GHS-POP R2023A](https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php)
+from the European Commission's Joint Research Centre: residential population
+for 2025, on a WGS84 grid.
+
+| Grid | Cell size | Coverage on the Pages site | Used for |
+|------|-----------|----------------------------|----------|
+| 3 arc-seconds | ~100 m | Regions listed in `config/fine_tiles.txt`, up to the size budget | Shapes up to roughly 150 km across |
+| 30 arc-seconds | ~1 km | Whole world | Shapes up to a few thousand km across, and anywhere 100 m data is not loaded |
+| 5 arc-minutes | ~9 km | Whole world | Continental shapes |
+| 30 arc-minutes | ~55 km | Whole world | The largest shapes |
+
+The 9 km and 55 km grids are exact sums of the 1 km grid. The tool always picks
+the finest grid that is loaded for the whole shape and needs no more than 16
+million cells; the result card says which grid it used.
+
+**Why not 100 m everywhere on Pages?** The whole world at 100 m comes to about
+1.5 GB of tiles, and a GitHub Pages site must stay under 1 GB. The Pages build
+adds 100 m regions in the order of `config/fine_tiles.txt` until it has used
+650 MB (New York and London first, then the regions with the most people per
+megabyte, which covers roughly three quarters of the world's population). To
+change which regions are included, reorder that file. To change the budget,
+run the workflow by hand with a different `fine_budget_mb`. A local copy can
+have 100 m data everywhere (see below).
+
+## Method
+
+1. The shape becomes a ring of longitude/latitude points. A circle is traced at
+   the true great-circle distance from the centre, with enough points that it
+   is within 1% of a cell of the real circle. A drawn shape follows the
+   straight lines the map draws between your points.
+2. The ring is converted to grid cell coordinates, and an exact area-coverage
+   rasteriser (the technique font renderers use) finds the fraction of every
+   cell inside the shape.
+3. Population is the sum over cells of cell population x covered fraction.
+   Area uses each cell's true area on a sphere.
+
+The main source of error is the data itself: within a cell, people are assumed
+to be spread evenly. For shapes only a few cells across, that matters, so the
+page warns you when the shape is small next to the grid it used.
+
+The browser code is in `site/js/`. A Python version of the same calculation
+(`popradius/`) is used for building the data and as a reference in tests.
+
+## Running it on your own computer
+
+You need Python 3.10+.
+
+```sh
+pip install -r requirements.txt
+
+# 1 km global grid: downloads ~480 MB, needs ~5 GB of disk while building
+python -m popradius.fetch base
+
+# Build the web tiles (1 km, 9 km, 55 km) plus 100 m data near a point
+python -m popradius.build_site --fine-near 40.7128,-74.0060
+
+# or 100 m data for the whole world (downloads ~9 GB, ~1.5 GB of tiles)
+python -m popradius.build_site --fine-all --delete-raw
+
+# Serve the site and open http://localhost:8000
+python -m http.server 8000 -d site
+```
+
+`--fine-near` can be repeated, and `python -m popradius.build_site --skip-coarse
+--fine R5_C11` adds 100 m tiles by their GHSL name without rebuilding the rest.
+Data downloads go to `./data` (or `$POP_DATA_DIR`) and the tiles to
+`site/data`; both are ignored by git.
+
+## Deploying to GitHub Pages
+
+The workflow in `.github/workflows/pages.yml` downloads the data, builds the
+tiles and publishes the site on every push to `main`. The first build takes
+an hour or two because it downloads about 6 GB from the JRC; later builds reuse
+cached tiles.
+
+One-time setup: in the repository's **Settings > Pages**, set **Source** to
+**GitHub Actions**.
+
+## Tests
+
+```sh
+pip install pytest
+python -m pytest -q          # Python geometry and estimator
+node --test tests/*.test.mjs # browser code (Node 20+)
+```
+
+## Credits
+
+Population data: Schiavina M., Freire S., Carioli A., MacManus K. (2023):
+GHS-POP R2023A - GHS population grid multitemporal (1975-2030). European
+Commission, Joint Research Centre (JRC). Map tiles and place search:
+&copy; OpenStreetMap contributors.

@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Population Around a Point</title>
+  <meta name="description" content="Estimate how many people live within any radius of a point, or inside a shape you draw on the map.">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <main class="layout">
+    <aside class="panel" id="panel">
+      <header class="panel-head">
+        <h1>Population Around a Point</h1>
+        <p class="sub">How many people live inside a circle or a shape you draw. 2025 estimates.</p>
+      </header>
+
+      <form class="search" id="search">
+        <input id="search-input" type="search" placeholder="Search for a place" aria-label="Search for a place" autocomplete="off">
+        <button type="submit">Go</button>
+      </form>
+
+      <div class="tabs" role="tablist">
+        <button role="tab" class="tab active" data-mode="circle" aria-selected="true">Circle</button>
+        <button role="tab" class="tab" data-mode="polygon" aria-selected="false">Draw a shape</button>
+      </div>
+
+      <section id="circle-controls" class="controls">
+        <p class="hint">Click the map to move the centre. Drag the white handle to resize.</p>
+        <label class="field-label" for="radius-input">Radius</label>
+        <div class="radius-row">
+          <input id="radius-input" type="number" min="0.01" step="any" value="10" inputmode="decimal">
+          <select id="radius-unit" aria-label="Radius unit">
+            <option value="m">m</option>
+            <option value="km" selected>km</option>
+            <option value="mi">miles</option>
+          </select>
+        </div>
+        <input id="radius-slider" type="range" min="0" max="1000" step="1" aria-label="Radius slider">
+        <div class="slider-scale"><span>50 m</span><span>5 km</span><span>500 km</span><span>5,000 km</span></div>
+        <div class="presets" id="presets"></div>
+      </section>
+
+      <section id="polygon-controls" class="controls" hidden>
+        <p class="hint" id="poly-hint">Click the map to add points. Click the first point, double-click, or press Finish to close the shape.</p>
+        <div class="button-row">
+          <button id="poly-finish" type="button">Finish</button>
+          <button id="poly-undo" type="button">Undo point</button>
+          <button id="poly-clear" type="button" class="secondary">Clear</button>
+        </div>
+        <p class="hint small" id="poly-edit-hint" hidden>Drag points to adjust. Drag a faint midpoint to add a point. Right-click a point to remove it.</p>
+      </section>
+
+      <section class="result" id="result" aria-live="polite">
+        <div class="pop-label">Estimated population</div>
+        <div class="pop" id="pop">–</div>
+        <div class="pop-words" id="pop-words"></div>
+        <dl class="stats">
+          <div><dt>Area</dt><dd id="area">–</dd></div>
+          <div><dt>Density</dt><dd id="density">–</dd></div>
+          <div id="perimeter-row" hidden><dt>Perimeter</dt><dd id="perimeter">–</dd></div>
+          <div><dt>Grid used</dt><dd id="resolution">–</dd></div>
+        </dl>
+        <ul class="notes" id="notes"></ul>
+      </section>
+
+      <section class="compare" id="compare-section">
+        <div class="compare-head">
+          <h2>Compare radii</h2>
+          <button id="compare-btn" type="button" class="secondary">Run</button>
+        </div>
+        <p class="hint small">Population within a range of radii of the same centre, from 100 m to 1,000 km.</p>
+        <table id="compare-table" hidden>
+          <thead><tr><th>Radius</th><th>Population</th><th>Per km²</th><th>Grid</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </section>
+
+      <footer class="foot">
+        <label class="toggle"><input type="checkbox" id="show-fine"> Show where 100 m data is loaded</label>
+        <p>
+          Data: <a href="https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php" target="_blank" rel="noopener">GHS-POP R2023A</a>,
+          European Commission JRC, epoch 2025. Uses a 100 m grid where loaded and small enough, otherwise 1 km, 9 km or 55 km.
+          Cells on the edge of a shape count in proportion to how much of the cell is inside.
+          <a href="https://github.com/rahulk462/Population-Around-a-Point" target="_blank" rel="noopener">Source and method</a>.
+        </p>
+      </footer>
+    </aside>
+    <div id="map" class="map" aria-label="Map"></div>
+  </main>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

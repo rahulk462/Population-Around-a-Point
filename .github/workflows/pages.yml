@@ -1,0 +1,83 @@
+name: Build data and deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      fine_budget_mb:
+        description: "How many MB of 100 m data to publish (GitHub Pages sites must stay under 1 GB in total)"
+        default: "650"
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    env:
+      FINE_BUDGET_MB: ${{ inputs.fine_budget_mb || '650' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      # The data tiles take a while to build, so keep them between runs.  A
+      # partial restore lets the build resume, skipping 100 m tiles it has.
+      - name: Restore data tiles
+        id: cache
+        uses: actions/cache/restore@v4
+        with:
+          path: site/data
+          key: site-data-v1-${{ env.FINE_BUDGET_MB }}-${{ hashFiles('config/fine_tiles.txt', 'popradius/build_site.py', 'popradius/data.py') }}
+          restore-keys: |
+            site-data-v1-
+
+      - name: Download the 1 km grid
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: python -m popradius.fetch --data-dir "$RUNNER_TEMP/popdata" base
+
+      - name: Build tiles
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: >
+          python -m popradius.build_site --data-dir "$RUNNER_TEMP/popdata"
+          --fine-list config/fine_tiles.txt --fine-budget-mb "$FINE_BUDGET_MB" --delete-raw
+
+      # Save straight away, so the tiles are kept even if publishing fails
+      # (for example before Pages has been switched on).
+      - name: Save data tiles
+        if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: site/data
+          key: ${{ steps.cache.outputs.cache-primary-key }}
+
+      - name: Size check
+        run: du -sh site site/data/*
+
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

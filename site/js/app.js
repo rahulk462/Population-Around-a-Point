@@ -1,0 +1,562 @@
+import { Estimator, LEVEL_LABEL } from './estimator.js';
+import { EARTH_RADIUS_KM, geodesicCircle, pathLengthKm } from './geometry.js';
+
+const L = window.L;
+const $ = (id) => document.getElementById(id);
+
+const MIN_KM = 0.05;
+const MAX_KM = 5000;
+const PRESETS_KM = [0.1, 0.5, 1, 5, 10, 25, 50, 100, 250, 500, 1000];
+const COMPARE_KM = [0.1, 0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000];
+const UNIT_KM = { m: 0.001, km: 1, mi: 1.609344 };
+
+// ---------------------------------------------------------------------------
+// Formatting
+// ---------------------------------------------------------------------------
+
+const nf0 = new Intl.NumberFormat('en', { maximumFractionDigits: 0 });
+function fmtPop(p) {
+  if (p < 10) return nf0.format(Math.round(p));
+  // Three significant figures is about as precise as the data supports.
+  const mag = Math.pow(10, Math.max(Math.floor(Math.log10(p)) - 2, 0));
+  return nf0.format(Math.round(p / mag) * mag);
+}
+function popWords(p) {
+  if (p >= 1e9) return `about ${(p / 1e9).toFixed(2)} billion people`;
+  if (p >= 1e6) return `about ${(p / 1e6).toFixed(p >= 1e8 ? 0 : 1)} million people`;
+  if (p >= 1e4) return `about ${Math.round(p / 1e3)} thousand people`;
+  return '';
+}
+function fmtNum(x, digits = 3) {
+  if (x === 0) return '0';
+  const d = Math.max(0, digits - 1 - Math.floor(Math.log10(Math.abs(x))));
+  return new Intl.NumberFormat('en', { maximumFractionDigits: Math.min(d, 3) }).format(Number(x.toPrecision(digits)));
+}
+function fmtArea(km2) {
+  const mi2 = km2 / 2.589988;
+  if (km2 < 1) return `${nf0.format(km2 * 1e6)} m² (${fmtNum(km2 * 247.105)} acres)`;
+  return `${fmtNum(km2)} km² (${fmtNum(mi2)} mi²)`;
+}
+function fmtLen(km) {
+  return km < 1 ? `${nf0.format(km * 1000)} m` : `${fmtNum(km)} km (${fmtNum(km / 1.609344)} mi)`;
+}
+function fmtRadius(km) {
+  if (km < 1) return `${fmtNum(km * 1000)} m`;
+  return `${fmtNum(km)} km`;
+}
+
+// ---------------------------------------------------------------------------
+// Map
+// ---------------------------------------------------------------------------
+
+const map = L.map('map', { worldCopyJump: false, zoomControl: true }).setView([51.5074, -0.1278], 10);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+  maxZoom: 19,
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+}).addTo(map);
+
+const shapeStyle = { color: '#2463eb', weight: 2, fillColor: '#2463eb', fillOpacity: 0.12 };
+const icon = (cls) => L.divIcon({ className: '', html: `<div class="${cls}"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
+
+let estimator = null;
+const ready = new Estimator(new URL('data', document.baseURI).href).init().then((e) => {
+  estimator = e;
+  return e;
+});
+
+const state = {
+  mode: 'circle',
+  centre: L.latLng(51.5074, -0.1278),
+  radiusKm: 10,
+  unit: 'km',
+  poly: [], // L.LatLng[]
+  polyClosed: false,
+};
+
+// ---------------------------------------------------------------------------
+// Results
+// ---------------------------------------------------------------------------
+
+let runToken = 0;
+function showLoading() {
+  $('pop').classList.add('loading');
+}
+function showResult(res, extra = {}) {
+  $('pop').classList.remove('loading');
+  $('pop').textContent = fmtPop(res.population);
+  $('pop-words').textContent = popWords(res.population);
+  $('area').textContent = fmtArea(res.areaKm2);
+  $('density').textContent = res.areaKm2 > 0 ? `${fmtNum(res.population / res.areaKm2)} per km²` : '–';
+  $('resolution').textContent = `${res.resolution} cells`;
+  $('resolution').title = `${nf0.format(res.cells)} cells, ${Math.round(res.ms)} ms`;
+  $('perimeter-row').hidden = extra.perimeterKm == null;
+  if (extra.perimeterKm != null) $('perimeter').textContent = fmtLen(extra.perimeterKm);
+  const notes = [...(res.notes || [])];
+  if (res.level !== '3ss' && extra.sizeKm != null && extra.sizeKm < res.cellKm * 3) {
+    notes.push(`This shape is small next to the ${res.resolution} grid, so the estimate assumes people are spread evenly within each cell.`);
+  }
+  $('notes').innerHTML = '';
+  for (const n of notes) {
+    const li = document.createElement('li');
+    li.textContent = n;
+    $('notes').appendChild(li);
+  }
+}
+function showEmpty(message) {
+  $('pop').classList.remove('loading');
+  $('pop').textContent = '–';
+  $('pop-words').textContent = message || '';
+  for (const id of ['area', 'density', 'resolution']) $(id).textContent = '–';
+  $('perimeter-row').hidden = true;
+  $('notes').innerHTML = '';
+}
+function showError(err) {
+  showEmpty();
+  const li = document.createElement('li');
+  li.textContent = err.message || String(err);
+  $('notes').appendChild(li);
+}
+
+let debounceTimer = null;
+function schedule(fn, delay = 120) {
+  clearTimeout(debounceTimer);
+  debounceTimer = setTimeout(fn, delay);
+}
+
+// ---------------------------------------------------------------------------
+// Circle mode
+// ---------------------------------------------------------------------------
+
+const circleLayer = L.polygon([], shapeStyle);
+const centreMarker = L.marker(state.centre, { draggable: true, icon: icon('centre-icon'), keyboard: false });
+const radiusMarker = L.marker(state.centre, { draggable: true, icon: icon('radius-icon'), keyboard: false });
+
+function destination(latlng, km, bearingDeg) {
+  const d = km / EARTH_RADIUS_KM, b = (bearingDeg * Math.PI) / 180;
+  const p1 = (latlng.lat * Math.PI) / 180, l1 = (latlng.lng * Math.PI) / 180;
+  const p2 = Math.asin(Math.sin(p1) * Math.cos(d) + Math.cos(p1) * Math.sin(d) * Math.cos(b));
+  const l2 = l1 + Math.atan2(Math.sin(b) * Math.sin(d) * Math.cos(p1), Math.cos(d) - Math.sin(p1) * Math.sin(p2));
+  return L.latLng((p2 * 180) / Math.PI, (l2 * 180) / Math.PI);
+}
+
+function drawCircle() {
+  const ring = geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 720);
+  circleLayer.setLatLngs(ring.map(([lon, lat]) => [lat, lon]));
+  centreMarker.setLatLng(state.centre);
+  if (!radiusMarker._dragging) {
+    const edge = destination(state.centre, state.radiusKm, 90);
+    // Keep the handle on the same side of the map as the centre.
+    let lng = edge.lng;
+    while (lng - state.centre.lng > 180) lng -= 360;
+    while (lng - state.centre.lng < -180) lng += 360;
+    radiusMarker.setLatLng([edge.lat, lng]);
+  }
+}
+
+function syncRadiusInputs() {
+  const v = state.radiusKm / UNIT_KM[state.unit];
+  $('radius-input').value = Number(v.toPrecision(4));
+  const t = Math.log10(state.radiusKm / MIN_KM) / Math.log10(MAX_KM / MIN_KM);
+  $('radius-slider').value = Math.round(Math.min(Math.max(t, 0), 1) * 1000);
+  for (const b of $('presets').children) b.classList.toggle('active', Math.abs(Number(b.dataset.km) - state.radiusKm) < 1e-9);
+}
+
+function setRadius(km, { fit = false, fromInput = false } = {}) {
+  if (!Number.isFinite(km) || km <= 0) return;
+  state.radiusKm = Math.min(Math.max(km, 0.01), 15000);
+  if (!fromInput) syncRadiusInputs();
+  drawCircle();
+  if (fit) fitCircle();
+  updateHash();
+  schedule(runCircle);
+}
+
+function fitCircle() {
+  if (state.radiusKm > 6000) { map.setView(state.centre, 2); return; }
+  map.fitBounds(circleLayer.getBounds(), { padding: [30, 30], maxZoom: 18 });
+}
+
+function setCentre(latlng, { pan = false } = {}) {
+  state.centre = L.latLng(latlng.lat, ((((latlng.lng + 180) % 360) + 360) % 360) - 180);
+  drawCircle();
+  if (pan) map.panTo(state.centre);
+  updateHash();
+  schedule(runCircle);
+}
+
+async function runCircle() {
+  const token = ++runToken;
+  showLoading();
+  try {
+    const e = await ready;
+    const res = await e.circle(state.centre.lat, state.centre.lng, state.radiusKm);
+    if (token !== runToken || state.mode !== 'circle') return;
+    showResult(res, { sizeKm: state.radiusKm * 2 });
+  } catch (err) {
+    if (token === runToken) showError(err);
+  }
+}
+
+centreMarker.on('drag', (ev) => { state.centre = ev.latlng; drawCircle(); });
+centreMarker.on('dragend', (ev) => setCentre(ev.target.getLatLng()));
+radiusMarker.on('dragstart', () => { radiusMarker._dragging = true; });
+radiusMarker.on('drag', (ev) => {
+  state.radiusKm = Math.max(state.centre.distanceTo(ev.latlng) / 1000, 0.01);
+  syncRadiusInputs();
+  drawCircle();
+  schedule(runCircle, 250);
+});
+radiusMarker.on('dragend', () => {
+  radiusMarker._dragging = false;
+  drawCircle();
+  updateHash();
+  schedule(runCircle);
+});
+
+for (const km of PRESETS_KM) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.km = km;
+  b.textContent = fmtRadius(km);
+  b.addEventListener('click', () => setRadius(km, { fit: true }));
+  $('presets').appendChild(b);
+}
+$('radius-input').addEventListener('input', () => {
+  const v = parseFloat($('radius-input').value);
+  if (v > 0) {
+    state.radiusKm = Math.min(v * UNIT_KM[state.unit], 15000);
+    const t = Math.log10(state.radiusKm / MIN_KM) / Math.log10(MAX_KM / MIN_KM);
+    $('radius-slider').value = Math.round(Math.min(Math.max(t, 0), 1) * 1000);
+    drawCircle();
+    updateHash();
+    schedule(runCircle, 250);
+  }
+});
+$('radius-input').addEventListener('change', () => fitCircle());
+$('radius-unit').addEventListener('change', () => {
+  state.unit = $('radius-unit').value;
+  syncRadiusInputs();
+});
+$('radius-slider').addEventListener('input', () => {
+  const t = Number($('radius-slider').value) / 1000;
+  const km = MIN_KM * Math.pow(MAX_KM / MIN_KM, t);
+  // Round to a tidy value.
+  const mag = Math.pow(10, Math.floor(Math.log10(km)) - 1);
+  setRadius(Math.round(km / mag) * mag);
+});
+$('radius-slider').addEventListener('change', () => fitCircle());
+
+// Compare radii
+$('compare-btn').addEventListener('click', async () => {
+  const btn = $('compare-btn');
+  const table = $('compare-table');
+  const body = table.querySelector('tbody');
+  btn.disabled = true;
+  table.hidden = false;
+  body.innerHTML = '';
+  const centre = state.centre;
+  try {
+    const e = await ready;
+    for (const km of COMPARE_KM) {
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${fmtRadius(km)}</td><td>…</td><td></td><td></td>`;
+      tr.addEventListener('click', () => { if (state.mode === 'circle') setRadius(km, { fit: true }); });
+      body.appendChild(tr);
+      const res = await e.circle(centre.lat, centre.lng, km);
+      tr.children[1].textContent = fmtPop(res.population);
+      tr.children[2].textContent = fmtNum(res.population / res.areaKm2);
+      tr.children[3].textContent = res.resolution;
+    }
+  } catch (err) {
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td colspan="4"></td>`;
+    tr.firstChild.textContent = err.message;
+    body.appendChild(tr);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Polygon mode
+// ---------------------------------------------------------------------------
+
+const polyLayer = L.polygon([], shapeStyle);
+const polyLine = L.polyline([], { ...shapeStyle, fill: false });
+const rubber = L.polyline([], { color: shapeStyle.color, weight: 1.5, dashArray: '5 6', interactive: false });
+const handles = L.layerGroup();
+
+function polyLatLngs() {
+  return state.poly.map((p) => [p.lat, p.lng]);
+}
+
+function redrawPoly() {
+  handles.clearLayers();
+  const pts = state.poly;
+  if (state.polyClosed) {
+    polyLayer.setLatLngs(pts);
+    polyLine.setLatLngs([]);
+  } else {
+    polyLayer.setLatLngs([]);
+    polyLine.setLatLngs(pts);
+  }
+  pts.forEach((p, k) => {
+    const m = L.marker(p, {
+      draggable: true,
+      icon: icon(k === 0 && !state.polyClosed ? 'vertex-icon first' : 'vertex-icon'),
+      keyboard: false,
+    });
+    m.on('click', (ev) => {
+      L.DomEvent.stop(ev);
+      if (!state.polyClosed && k === 0 && pts.length >= 3) closePoly();
+    });
+    m.on('drag', (ev) => {
+      pts[k] = ev.latlng;
+      (state.polyClosed ? polyLayer : polyLine).setLatLngs(pts);
+      if (state.polyClosed) schedule(runPolygon, 300);
+    });
+    m.on('dragend', () => { redrawPoly(); onPolyChanged(); });
+    m.on('contextmenu', (ev) => {
+      L.DomEvent.stop(ev);
+      if (state.polyClosed && pts.length <= 3) return;
+      pts.splice(k, 1);
+      redrawPoly();
+      onPolyChanged();
+    });
+    handles.addLayer(m);
+  });
+  if (state.polyClosed) {
+    pts.forEach((p, k) => {
+      const q = pts[(k + 1) % pts.length];
+      let qlng = q.lng;
+      while (qlng - p.lng > 180) qlng -= 360;
+      while (qlng - p.lng < -180) qlng += 360;
+      const mid = L.latLng((p.lat + q.lat) / 2, (p.lng + qlng) / 2);
+      const m = L.marker(mid, { draggable: true, icon: L.divIcon({ className: '', html: '<div class="mid-icon"></div>', iconSize: [10, 10], iconAnchor: [5, 5] }), keyboard: false });
+      let inserted = false;
+      m.on('dragstart', () => { pts.splice(k + 1, 0, m.getLatLng()); inserted = true; });
+      m.on('drag', (ev) => { if (inserted) { pts[k + 1] = ev.latlng; polyLayer.setLatLngs(pts); } });
+      m.on('dragend', () => { redrawPoly(); onPolyChanged(); });
+      m.on('click', (ev) => L.DomEvent.stop(ev));
+      handles.addLayer(m);
+    });
+  }
+  $('poly-finish').disabled = state.polyClosed || pts.length < 3;
+  $('poly-undo').disabled = pts.length === 0;
+  $('poly-hint').hidden = state.polyClosed;
+  $('poly-edit-hint').hidden = !state.polyClosed;
+  map.getContainer().classList.toggle('drawing', state.mode === 'polygon' && !state.polyClosed);
+}
+
+function onPolyChanged() {
+  updateHash();
+  if (state.polyClosed) schedule(runPolygon);
+  else if (state.mode === 'polygon') showDrawingStatus();
+}
+
+function showDrawingStatus() {
+  const n = state.poly.length;
+  showEmpty(n < 3 ? `Add ${3 - n} more point${3 - n === 1 ? '' : 's'}, then close the shape.` : 'Close the shape to see its population.');
+}
+
+function closePoly() {
+  if (state.poly.length < 3) return;
+  state.polyClosed = true;
+  rubber.setLatLngs([]);
+  redrawPoly();
+  onPolyChanged();
+}
+
+async function runPolygon() {
+  if (!state.polyClosed || state.poly.length < 3) return;
+  const token = ++runToken;
+  showLoading();
+  try {
+    const e = await ready;
+    const latlngs = polyLatLngs();
+    const res = await e.polygon(latlngs);
+    if (token !== runToken || state.mode !== 'polygon') return;
+    const perim = pathLengthKm(latlngs, true);
+    showResult(res, { perimeterKm: perim, sizeKm: perim / 4 });
+  } catch (err) {
+    if (token === runToken) showError(err);
+  }
+}
+
+$('poly-finish').addEventListener('click', closePoly);
+$('poly-undo').addEventListener('click', () => {
+  if (!state.poly.length) return;
+  state.poly.pop();
+  if (state.poly.length < 3) state.polyClosed = false;
+  redrawPoly();
+  onPolyChanged();
+});
+$('poly-clear').addEventListener('click', () => {
+  state.poly = [];
+  state.polyClosed = false;
+  rubber.setLatLngs([]);
+  redrawPoly();
+  onPolyChanged();
+});
+
+map.on('mousemove', (ev) => {
+  if (state.mode !== 'polygon' || state.polyClosed || !state.poly.length) return;
+  const last = state.poly[state.poly.length - 1];
+  rubber.setLatLngs([last, ev.latlng]);
+});
+
+// ---------------------------------------------------------------------------
+// Mode switching, clicks, hash
+// ---------------------------------------------------------------------------
+
+let clickTimer = null;
+map.on('click', (ev) => {
+  if (state.mode === 'circle') { setCentre(ev.latlng); return; }
+  if (state.polyClosed) return;
+  // Wait briefly so a double-click (which closes the shape) does not add two points.
+  clearTimeout(clickTimer);
+  const ll = ev.latlng;
+  clickTimer = setTimeout(() => {
+    let p = ll;
+    if (state.poly.length) {
+      // Keep consecutive points on the same copy of the world.
+      const prev = state.poly[state.poly.length - 1];
+      let lng = p.lng;
+      while (lng - prev.lng > 180) lng -= 360;
+      while (lng - prev.lng < -180) lng += 360;
+      p = L.latLng(p.lat, lng);
+    }
+    state.poly.push(p);
+    redrawPoly();
+    onPolyChanged();
+  }, 220);
+});
+map.on('dblclick', (ev) => {
+  if (state.mode !== 'polygon' || state.polyClosed) return;
+  clearTimeout(clickTimer);
+  L.DomEvent.stop(ev);
+  if (state.poly.length >= 2) {
+    // The double-click location becomes the last point if it is not one already.
+    const last = state.poly[state.poly.length - 1];
+    if (map.latLngToContainerPoint(last).distanceTo(ev.containerPoint) > 6) state.poly.push(ev.latlng);
+  }
+  closePoly();
+});
+
+function setMode(mode) {
+  state.mode = mode;
+  for (const t of document.querySelectorAll('.tab')) {
+    const on = t.dataset.mode === mode;
+    t.classList.toggle('active', on);
+    t.setAttribute('aria-selected', String(on));
+  }
+  $('circle-controls').hidden = mode !== 'circle';
+  $('polygon-controls').hidden = mode !== 'polygon';
+  $('compare-section').hidden = mode !== 'circle';
+  if (mode === 'circle') {
+    map.doubleClickZoom.enable();
+    polyLayer.remove(); polyLine.remove(); rubber.remove(); handles.remove();
+    circleLayer.addTo(map); centreMarker.addTo(map); radiusMarker.addTo(map);
+    drawCircle();
+    runCircle();
+  } else {
+    map.doubleClickZoom.disable();
+    circleLayer.remove(); centreMarker.remove(); radiusMarker.remove();
+    polyLayer.addTo(map); polyLine.addTo(map); rubber.addTo(map); handles.addTo(map);
+    redrawPoly();
+    if (state.polyClosed) runPolygon(); else { runToken++; showDrawingStatus(); }
+  }
+  map.getContainer().classList.toggle('drawing', mode === 'polygon' && !state.polyClosed);
+  updateHash();
+}
+for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => setMode(t.dataset.mode));
+
+let hashLock = false;
+function updateHash() {
+  const r5 = (x) => Number(x.toFixed(5));
+  let h;
+  if (state.mode === 'circle') {
+    h = `#c=${r5(state.centre.lat)},${r5(state.centre.lng)},${Number(state.radiusKm.toPrecision(6))}`;
+  } else {
+    h = '#p=' + state.poly.map((p) => `${r5(p.lat)},${r5(p.lng)}`).join(';') + (state.polyClosed ? '' : ';open');
+  }
+  hashLock = true;
+  history.replaceState(null, '', h);
+  hashLock = false;
+}
+
+function readHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  const c = h.match(/^c=(-?[\d.]+),(-?[\d.]+),([\d.eE+-]+)/);
+  if (c) {
+    state.centre = L.latLng(Number(c[1]), Number(c[2]));
+    state.radiusKm = Number(c[3]) || 10;
+    return 'circle';
+  }
+  const p = h.match(/^p=(.*)$/);
+  if (p) {
+    const parts = p[1].split(';').filter(Boolean);
+    const open = parts[parts.length - 1] === 'open';
+    state.poly = parts.filter((s) => s !== 'open').map((s) => L.latLng(...s.split(',').map(Number)))
+      .filter((ll) => Number.isFinite(ll.lat) && Number.isFinite(ll.lng));
+    state.polyClosed = !open && state.poly.length >= 3;
+    return 'polygon';
+  }
+  return null;
+}
+
+window.addEventListener('hashchange', () => {
+  if (hashLock) return;
+  const mode = readHash();
+  if (mode) { setMode(mode); fitToShape(); }
+});
+
+function fitToShape() {
+  if (state.mode === 'circle') { drawCircle(); fitCircle(); }
+  else if (state.poly.length) map.fitBounds(L.latLngBounds(state.poly), { padding: [30, 30], maxZoom: 16 });
+}
+
+// Place search (OpenStreetMap Nominatim)
+$('search').addEventListener('submit', async (ev) => {
+  ev.preventDefault();
+  const q = $('search-input').value.trim();
+  if (!q) return;
+  try {
+    const url = `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(q)}`;
+    const res = await (await fetch(url, { headers: { Accept: 'application/json' } })).json();
+    if (!res.length) { $('search-input').setCustomValidity('No match found'); $('search-input').reportValidity(); return; }
+    $('search-input').setCustomValidity('');
+    const ll = L.latLng(Number(res[0].lat), Number(res[0].lon));
+    if (state.mode === 'circle') { setCentre(ll); fitCircle(); }
+    else if (res[0].boundingbox) {
+      const [s, n, w, e] = res[0].boundingbox.map(Number);
+      map.fitBounds([[s, w], [n, e]]);
+    } else map.setView(ll, 12);
+  } catch (err) {
+    $('search-input').setCustomValidity('Search failed');
+    $('search-input').reportValidity();
+  }
+});
+$('search-input').addEventListener('input', () => $('search-input').setCustomValidity(''));
+
+// Where 100 m data is loaded
+const fineLayer = L.layerGroup();
+$('show-fine').addEventListener('change', async () => {
+  if (!$('show-fine').checked) { fineLayer.remove(); return; }
+  const e = await ready;
+  fineLayer.clearLayers();
+  for (const b of e.fineCoverageBounds()) {
+    L.rectangle(b, { color: '#0a8f5a', weight: 1, fillOpacity: 0.06, dashArray: '4 4', interactive: false }).addTo(fineLayer);
+  }
+  fineLayer.addTo(map);
+});
+
+// Start
+const initialMode = readHash() || 'circle';
+syncRadiusInputs();
+setMode(initialMode);
+fitToShape();
+ready.catch((err) => showError(new Error(`Could not load population data: ${err.message}`)));
+
+// Expose for debugging and tests.
+window.popApp = { state, map, ready, LEVEL_LABEL };
