@@ -1,0 +1,41 @@
+name: Build transit data
+# Coloured rail routes and bike/bus lanes for major cities, from BBBike's
+# OpenStreetMap city extracts.  Published to the transit-data branch (not to
+# Pages, which is near its 1 GB limit) and loaded by the site from there.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 4 * * 1"  # weekly, Monday morning UTC
+  push:
+    branches: [main]
+    paths: ["popradius/build_transit.py", "config/transit_cities.txt", ".github/workflows/transit-data.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: transit-data
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 330
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install osmium
+      - name: Start from the last published data, so a failed city keeps its old lines
+        run: |
+          mkdir -p site/data/transit
+          if git fetch --depth 1 origin transit-data; then
+            git --work-tree=site/data/transit checkout FETCH_HEAD -- . && git reset -q
+          fi
+      - run: python -m popradius.build_transit --pause 1
+      - name: Publish to the transit-data branch
+        run: |
+          cd site/data/transit
+          du -sh .
+          git init -q -b transit-data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "Transit data $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" transit-data
