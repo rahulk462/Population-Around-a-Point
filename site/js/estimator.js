@@ -28,30 +28,15 @@ export class Estimator {
     this.scale = meta.scale;
     this.landScale = meta.land_scale || 250;
     this.levels = [];
+    // The extra 100 m index is large, so fetch it alongside and merge it in
+    // when it arrives rather than holding up the first estimate.
+    const extraP = this.extraFine
+      ? this.fetch(`${this.extraFine}/3ss/index.json`).then((r) => (r.ok ? r.json() : null)).catch(() => null)
+      : Promise.resolve(null);
     for (const name of ORDER) {
       const m = meta.levels[name];
       if (!m) continue;
       const idx = await (await this.fetch(`${this.base}/${name}/index.json`)).json();
-      let extra = null;
-      if (name === '3ss' && this.extraFine) {
-        try {
-          const r = await this.fetch(`${this.extraFine}/3ss/index.json`);
-          if (r.ok) extra = await r.json();
-        } catch (e) { /* the extra 100 m data is optional */ }
-      }
-      if (extra) {
-        // Tiles the main folder has win; the rest load from the extra folder.
-        const own = new Set(idx.tiles), ownLand = new Set(idx.land || []);
-        const extraTiles = new Set(extra.tiles.filter((k) => !own.has(k)));
-        const extraLand = new Set((extra.land || []).filter((k) => !ownLand.has(k)));
-        idx.tiles = [...own, ...extraTiles];
-        idx.land = [...ownLand, ...extraLand];
-        idx.coverage = [...new Set([...(idx.coverage || []), ...(extra.coverage || [])])];
-        idx.land_coverage = [...new Set([...(idx.land_coverage || []), ...(extra.land_coverage || [])])];
-        idx.ghsl = idx.ghsl && idx.ghsl.length ? idx.ghsl : extra.ghsl;
-        this.extraTiles = extraTiles;
-        this.extraLand = extraLand;
-      }
       if (name === '3ss' && !(idx.coverage && idx.coverage.length)) continue;
       this.levels.push({
         name, ...m,
@@ -63,7 +48,27 @@ export class Estimator {
         ghsl: new Set(idx.ghsl || []),
       });
     }
+    this.extraReady = extraP.then((extra) => this._mergeExtra(extra, meta));
     return this;
+  }
+
+  _mergeExtra(extra, meta) {
+    if (!extra || !meta.levels['3ss']) return;
+    let lv = this.levels.find((l) => l.name === '3ss');
+    if (!lv) {
+      const m = meta.levels['3ss'];
+      lv = { name: '3ss', ...m, cellKm: m.dy * 111.195, tiles: new Set(), landTiles: new Set(), landCoverage: new Set(), coverage: new Set(), ghsl: new Set() };
+      this.levels.unshift(lv);
+    }
+    // Tiles the main folder has win; the rest load from the extra folder.
+    this.extraTiles = new Set(extra.tiles.filter((k) => !lv.tiles.has(k)));
+    this.extraLand = new Set((extra.land || []).filter((k) => !(lv.landTiles && lv.landTiles.has(k))));
+    if (!lv.landTiles) lv.landTiles = new Set();
+    for (const k of this.extraTiles) lv.tiles.add(k);
+    for (const k of this.extraLand) lv.landTiles.add(k);
+    for (const k of extra.coverage || []) lv.coverage.add(k);
+    for (const k of extra.land_coverage || []) lv.landCoverage.add(k);
+    if (!lv.ghsl.size) for (const k of extra.ghsl || []) lv.ghsl.add(k);
   }
 
   // Regions (GHSL 10-degree tiles) where 100 m data is available, as
