@@ -1,0 +1,6 @@
+# Vercel only serves the static app in site/.  The Python builders, tests and
+# config are for the GitHub Actions data builds.
+popradius/
+tests/
+config/
+requirements.txt
