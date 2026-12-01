@@ -125,19 +125,58 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
 
   // ---- POI tiles (stations, hospitals), 10 degree squares ---------------
   const poiIndex = {}, poiTiles = {};
+  // Stations and hospitals from Wikidata (live), for when the site has no
+  // prebuilt points.  Wikidata lists the notable ones: almost every rail and
+  // metro station, and most hospitals, but not every small clinic.
+  const WIKIDATA_TYPES = {
+    stations: 'wd:Q55488 wd:Q928830 wd:Q2175765 wd:Q12819564 wd:Q11670533 wd:Q55491',
+    hospitals: 'wd:Q16917 wd:Q1774898 wd:Q1059324 wd:Q180370 wd:Q2140665 wd:Q4287745 wd:Q210999 wd:Q64578911',
+  };
+  const wikidataCache = new Map();
+  async function wikidataPoi(kind, w, s, e, n) {
+    if (e - w > 12 || n - s > 8) throw new Error(`This area is too large to look up ${kind}. Draw a smaller one (a city or region).`);
+    const r4 = (v) => Math.round(v * 1e4) / 1e4;
+    const query = `SELECT ?item ?itemLabel ?coord WHERE {
+      SERVICE wikibase:box { ?item wdt:P625 ?coord .
+        bd:serviceParam wikibase:cornerWest "Point(${r4(w)} ${r4(s)})"^^geo:wktLiteral .
+        bd:serviceParam wikibase:cornerEast "Point(${r4(e)} ${r4(n)})"^^geo:wktLiteral . }
+      VALUES ?t { ${WIKIDATA_TYPES[kind]} } ?item wdt:P31 ?t .
+      MINUS { ?item wdt:P576 [] }
+      OPTIONAL { ?item rdfs:label ?itemLabel FILTER(LANG(?itemLabel) = "en") }
+    }`;
+    if (!wikidataCache.has(query)) {
+      const p = (async () => {
+        const res = await fetch(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`,
+          { headers: { Accept: 'application/sparql-results+json' } });
+        if (!res.ok) throw new Error(`Could not load ${kind} from Wikidata (${res.status}). Try again in a minute.`);
+        const json = await res.json();
+        const seen = new Set(), out = [];
+        for (const b of json.results.bindings) {
+          const m = /Point\(([-\d.eE]+) ([-\d.eE]+)\)/.exec(b.coord.value);
+          if (!m || seen.has(b.item.value)) continue;
+          seen.add(b.item.value);
+          const label = b.itemLabel && !/^Q\d+$/.test(b.itemLabel.value) ? b.itemLabel.value : '';
+          out.push([Number(m[1]), Number(m[2]), label]);
+        }
+        return out;
+      })();
+      p.catch(() => wikidataCache.delete(query));
+      wikidataCache.set(query, p);
+    }
+    return wikidataCache.get(query);
+  }
+
   async function loadPoi(kind, ring, padKm) {
     if (!poiIndex[kind]) {
-      poiIndex[kind] = fetch(`data/poi/${kind}/index.json`).then((r) => {
-        if (!r.ok) throw new Error(`The ${kind} data is not on the site yet.`);
-        return r.json();
-      }).then((j) => new Set(j.tiles));
-      poiIndex[kind].catch(() => { delete poiIndex[kind]; });
+      poiIndex[kind] = fetch(`data/poi/${kind}/index.json`).then((r) => (r.ok ? r.json() : null))
+        .then((j) => (j ? new Set(j.tiles) : null)).catch(() => null);
     }
     const have = await poiIndex[kind];
     let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
     for (const [x, y] of ring) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
     const padLat = padKm / 111.195, padLon = padKm / (111.195 * Math.max(Math.cos(((s + n) / 2) * Math.PI / 180), 0.05));
     s = Math.max(s - padLat, -90); n = Math.min(n + padLat, 90); w -= padLon; e += padLon;
+    if (!have) return wikidataPoi(kind, w, s, e, n);
     const keys = [];
     const r0 = Math.floor((90 - n) / 10), r1 = Math.min(Math.floor((90 - s) / 10), 17);
     const c0 = Math.floor((w + 180) / 10), c1 = e - w >= 360 ? c0 + 35 : Math.floor((e + 180) / 10);
@@ -295,7 +334,7 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
     const k = 'transit';
     const p = shapeCells();
     if (!p) return noShape(k);
-    busy(k, 'Loading stations…');
+    busy(k, 'Loading stations from Wikidata…');
     const base = await p;
     const walk = Number(ctl(k, 'walk').value);
     const stations = await loadPoi('stations', base.ring, walk);
@@ -306,6 +345,7 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
       <p class="an-big">${pct(res.share)}</p>
       <p class="an-line"><strong>${fmtPop(res.inside)}</strong> of ${fmtPop(res.total)} people live within ${fmtKm(walk)} of a station, in a straight line. ${nf.format(stations.length)} station${stations.length === 1 ? '' : 's'} nearby.</p>
       <p class="an-line"><span class="an-key key-station"></span>Stations <span class="an-key key-walk"></span>walking distance</p>
+      <p class="hint small">Rail, metro and tram stations from Wikidata. Bus stops are not included.</p>
       ${coarse}`;
     groups[k].clearLayers();
     const drawRings = stations.length <= 3000;
@@ -456,7 +496,7 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
     const miles = Number(ctl(k, 'miles').value);
     if (!(miles > 0)) throw new Error('Enter a distance in miles.');
     const limit = miles * KM_PER_MI;
-    busy(k, 'Loading hospitals…');
+    busy(k, 'Loading hospitals from Wikidata…');
     const base = await p;
     const hospitals = await loadPoi('hospitals', base.ring, limit);
     if (stale()) return;
@@ -465,6 +505,7 @@ export function setupAnalysis({ map, panel, ready, getShape, colour, onMoveCentr
       <p class="an-big">${pct(res.share)}</p>
       <p class="an-line"><strong>${fmtPop(res.far)}</strong> of ${fmtPop(res.total)} people live more than ${miles} mile${miles === 1 ? '' : 's'} from a hospital, in a straight line. Roads usually make the trip longer. ${nf.format(hospitals.length)} hospital${hospitals.length === 1 ? '' : 's'} in range.</p>
       <p class="an-line"><span class="an-key key-hospital"></span>Hospitals</p>
+      <p class="hint small">Hospitals from Wikidata, which lists most hospitals but not every small clinic.</p>
       ${gridNote(base.cells)}`;
     groups[k].clearLayers();
     for (const h of hospitals) {
