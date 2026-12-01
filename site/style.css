@@ -325,3 +325,36 @@ body.game #analysis-section, body.game .search, body.game .history, body.game .e
 .view3d-container.dark .bt-bar, #map3d.dark .bt-bar { background: rgba(29,35,48,0.95); color: #e5e7eb; }
 #map3d.dark .bt-note { color: #9ca3af; }
 #map3d:has(.bt-bar:not([hidden])) .view3d-hint { display: none; }
+
+/* Directions mode */
+.directions-panel { display: none; }
+body.directions .directions-panel { display: block; }
+body.directions .tabs, body.directions #circle-controls, body.directions #polygon-controls, body.directions #result,
+body.directions #compare-section, body.directions #analysis-section, body.directions .search, body.directions .history,
+body.directions .explore-note { display: none !important; }
+.directions-panel h2 { font-size: 18px; margin: 0 0 6px; }
+.directions-panel h3 { font-size: 15px; margin: 16px 0 6px; }
+.dir-form label { display: block; font-size: 13px; font-weight: 600; margin: 6px 0; }
+.dir-form input[type=text] { display: block; width: 100%; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); margin-top: 3px; font-weight: 400; }
+.dir-row { display: flex; align-items: center; gap: 8px; margin: 8px 0; }
+.dir-modes { display: flex; gap: 12px; flex: 1; }
+.dir-modes label { display: inline-flex; align-items: center; gap: 4px; margin: 0; font-weight: 500; }
+#dir-swap { width: 38px; padding: 4px 0; }
+.dir-status { font-size: 13.5px; min-height: 1em; margin: 6px 0; }
+.dir-summary { font-size: 15px; margin: 8px 0; }
+.dir-cats { display: grid; gap: 4px; }
+.dir-cat { display: flex; align-items: center; gap: 6px; font-size: 13.5px; }
+.dir-count { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dir-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; flex: none; border: 1px solid rgba(255,255,255,0.8); }
+.dir-places, .dir-steps { padding-left: 20px; margin: 4px 0; font-size: 13.5px; }
+.dir-places { list-style: none; padding-left: 0; max-height: 260px; overflow: auto; }
+.dir-places li { display: flex; align-items: center; gap: 6px; padding: 2px 0; }
+.dir-steps li { padding: 3px 0; }
+.dir-dist { color: var(--muted); font-size: 12.5px; white-space: nowrap; }
+.dir-places .link-button, .dir-steps .link-button { text-align: left; color: inherit; text-decoration: none; }
+.dir-places .link-button:hover, .dir-steps .link-button:hover { text-decoration: underline; }
+.dir-pin { width: 26px; height: 26px; border-radius: 50%; color: #fff; font-weight: 700; font-size: 13px; display: flex; align-items: center; justify-content: center; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,0.4); }
+.dir-a { background: #2b8a3e; }
+.dir-b { background: #e03131; }
+.dir-crosshair { cursor: crosshair; }
+.start-options > .start-option:last-child:nth-child(odd) { grid-column: 1 / -1; }

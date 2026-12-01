@@ -7,6 +7,7 @@ import { addLandmarks } from './landmarks.js';
 import { vectorBase } from './basemap.js';
 import { setupAnalysis } from './analysis-ui.js';
 import { setupBuildingsTime } from './buildings-time.js';
+import { setupDirections } from './directions.js';
 import { setupHistory } from './history-ui.js';
 import { setupGame } from './game.js';
 
@@ -104,6 +105,7 @@ const landmarksLayer = addLandmarks(map, layersControl);
 const populationToggle = L.layerGroup();
 let popOn = true;
 let view3d = null; // set up at the end, once the shapes exist
+let directions = null;
 let streetView = null;
 let analysis = null;
 
@@ -483,6 +485,7 @@ let clickTimer = null;
 map.on('click', (ev) => {
   if (streetView && streetView.isOn()) return; // street view handles the click
   if (analysis && analysis.capturesClicks()) return; // drawing an analysis zone
+  if (directions && directions.capturesClicks()) return;
   if (!popOn) return;
   if (state.mode === 'circle') { setCentre(ev.latlng); return; }
   if (state.polyClosed) return;
@@ -506,6 +509,7 @@ map.on('click', (ev) => {
 });
 map.on('dblclick', (ev) => {
   if (analysis && analysis.capturesClicks()) return;
+  if (directions && directions.capturesClicks()) return;
   if (state.mode !== 'polygon' || state.polyClosed) return;
   clearTimeout(clickTimer);
   L.DomEvent.stop(ev);
@@ -709,13 +713,18 @@ function setBase(name) {
 }
 const game = setupGame({ map, panel: $('game-slot'), ready, setBase, getBase: () => currentBase });
 
+// Directions mode.
+directions = setupDirections({ map, panel: $('directions-slot') });
+
 // Start screen: pick a mode each time the app opens.
 function startMode(m) {
   document.body.classList.toggle('explore', m === 'explore');
   document.body.classList.toggle('game', m === 'game');
+  document.body.classList.toggle('directions', m === 'directions');
   if (m === 'game') game.enter(); else game.exit();
+  if (m === 'directions') directions.enter(); else directions.exit();
   if (m !== 'explore') timeline.setOn(false);
-  if (m === 'explore' || m === 'game') map.removeLayer(populationToggle);
+  if (m === 'explore' || m === 'game' || m === 'directions') map.removeLayer(populationToggle);
   else populationToggle.addTo(map);
   analysis.setOn(m === 'analysis');
   if (m === 'analysis') {

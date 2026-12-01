@@ -61,6 +61,19 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   people in view. The 1 km grids are built by
   `.github/workflows/history-data.yml` (`popradius/build_history.py`) into the
   `history-data` branch.
+- **Buildings over time** (Free exploration): New York (from 1652), Chicago
+  and Amsterdam (from the 1300s) in 3D, every building shown from the year it
+  was built, with a slider and play button. Built from each city's open data by
+  `popradius/build_buildings.py` (`.github/workflows/buildings-data.yml`) into
+  the `history-data` branch.
+- **100 m everywhere**: GitHub Pages only has room for 100 m data in some
+  regions; `.github/workflows/fine-data.yml` (`popradius/build_fine.py`) puts
+  the rest on the `fine-data` branch, and the site uses it wherever its own
+  data has only 1 km.
+- **Directions**: a route by car, bike or on foot (Valhalla, from
+  OpenStreetMap) with turn-by-turn steps, and restaurants, toilets, gas
+  stations and more along it (read from OpenFreeMap's map tiles), toggled by
+  category.
 - **Play: guess the population**: ten circles from the world, a continent or
   any country. Guess the population of each; a perfect guess scores 100, a
   guess off by 10× scores 50. Later rounds use odd sizes, quieter places and
