@@ -41,7 +41,7 @@ export const RAIL_LAYERS = [
   {
     id: 'bike',
     name: 'Bike lanes and paths',
-    curatedMinZoom: 12,
+    curatedMinZoom: 11,
     lanes: true,
     color: '#1098ad',
     filter: ['any',

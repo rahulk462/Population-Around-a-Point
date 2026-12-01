@@ -35,15 +35,16 @@ jobs:
           if git fetch --depth 1 origin transit-data; then
             git --work-tree=site/data/transit checkout FETCH_HEAD -- . && git reset -q
           fi
-      - name: Build
+      - name: Build (stops after about 5 hours and publishes what is done; the next run carries on)
         env:
           CITIES: ${{ github.event.inputs.cities }}
         run: |
-          if [ -n "$CITIES" ]; then python -m popradius.build_transit --pause 1 --only $CITIES
-          else python -m popradius.build_transit --pause 1; fi
+          if [ -n "$CITIES" ]; then timeout 290m python -m popradius.build_transit --pause 1 --only $CITIES || [ $? = 124 ]
+          else timeout 290m python -m popradius.build_transit --pause 1 || [ $? = 124 ]; fi
       - name: Publish to the transit-data branch
         run: |
           cd site/data/transit
+          test -f index.json
           du -sh .
           git init -q -b transit-data
           git add -A

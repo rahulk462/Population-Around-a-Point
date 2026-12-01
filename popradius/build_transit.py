@@ -181,7 +181,9 @@ def routes_from_pbf(url: str, bbox, workdir: Path, keep: bool = False) -> dict:
     return {"elements": rels, "lanes": lanes}
 
 
-LANE_VALUES = {"lane", "track", "opposite_lane", "opposite_track"}
+# Painted lanes, separated tracks and marked shared lanes ("sharrows").
+LANE_VALUES = {"lane", "track", "opposite_lane", "opposite_track", "shared_lane", "share_busway", "opposite_share_busway"}
+BIKE_PATHS = {"path", "footway", "track", "bridleway", "pedestrian", "service"}
 
 
 def lane_kind(tags) -> list[str]:
@@ -189,7 +191,8 @@ def lane_kind(tags) -> list[str]:
     out = []
     hw = tags.get("highway", "")
     if hw == "cycleway" or any(tags.get(k, "") in LANE_VALUES for k in ("cycleway", "cycleway:left", "cycleway:right", "cycleway:both")) \
-            or (hw == "path" and tags.get("bicycle") == "designated"):
+            or (hw in BIKE_PATHS and tags.get("bicycle") == "designated") \
+            or tags.get("bicycle_road") == "yes" or tags.get("cyclestreet") == "yes":
         out.append("bike")
     if hw == "busway" or any(tags.get(k, "") in ("lane", "opposite_lane") for k in ("busway", "busway:left", "busway:right", "busway:both")) \
             or any("designated" in tags.get(k, "") for k in ("bus:lanes", "lanes:bus", "bus:lanes:forward", "bus:lanes:backward", "lanes:psv", "psv:lanes")):
@@ -292,6 +295,9 @@ def main(argv=None):
         cities = [c for c in cities if c["slug"] in args.only]
     index_path = args.out / "index.json"
     index = {c["slug"]: c for c in json.loads(index_path.read_text())["cities"]} if index_path.exists() else {}
+    # Cities never built (or built longest ago) first, so a run stopped at the
+    # time limit picks up where the last one left off.
+    cities.sort(key=lambda c: index.get(c["slug"], {}).get("built", ""))
     failed = []
     for i, city in enumerate(cities):
         try:
@@ -311,7 +317,8 @@ def main(argv=None):
             lp.write_text(json.dumps(lanes, separators=(",", ":")), encoding="utf-8")
             log.info("%s: lanes %.1f MB", city["slug"], lp.stat().st_size / 1e6)
         log.info("%s: %s, %.1f MB", city["slug"], counts, path.stat().st_size / 1e6)
-        index[city["slug"]] = {**city, "modes": sorted(counts)}
+        index[city["slug"]] = {**city, "modes": sorted(counts),
+                               "built": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
         index_path.write_text(json.dumps({"cities": list(index.values())}, indent=0))
         if i + 1 < len(cities):
             time.sleep(args.pause)
