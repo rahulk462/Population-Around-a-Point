@@ -163,20 +163,38 @@ function inPolys(x, y, polys) {
 
 // Count rows by type inside the shape on NYC Open Data's side; download the
 // points too when the shape is small enough to hold few of them.
-async function countAndPoints(id, { where, groupBy, pointSelect, wantPoints }) {
+// With gridCol (a point column) and too many rows to draw one by one, NYC
+// Open Data also counts them in small squares (snap_to_grid), drawn as dots
+// sized by how many fall in each.
+async function countAndPoints(id, { where, groupBy, pointSelect, wantPoints, maxPoints = MAX_POINTS, gridCol, sh }) {
   const countsP = soql(id, { $select: `${groupBy} as k, count(*) as n`, $where: where, $group: groupBy, $order: 'n DESC', $limit: 50000 });
-  const pointsP = wantPoints ? soql(id, { $select: pointSelect, $where: where, $limit: MAX_POINTS + 1 }) : null;
+  const pointsP = wantPoints ? soql(id, { $select: pointSelect, $where: where, $limit: maxPoints + 1 }) : null;
   if (pointsP) pointsP.catch(() => {});
   const counts = (await countsP).map((r) => [r.k || 'Unknown', Number(r.n)]);
   const total = counts.reduce((a, [, n]) => a + n, 0);
   let points = null;
   if (pointsP) {
     try { points = await pointsP; } catch { points = null; }
-    if (points && points.length > MAX_POINTS) points = null;
+    if (points && points.length > maxPoints) points = null;
   }
-  return { counts, total, points };
+  let grid = null;
+  if (!points && total && gridCol && sh) {
+    const cell = sh.r <= 4000 ? 0.001 : 0.002;
+    try {
+      const rows = await soql(id, { $select: `snap_to_grid(${gridCol}, ${cell}) as g, count(*) as n`, $where: where, $group: 'g', $limit: 50000 });
+      grid = { cell, cells: rows.filter((r) => r.g && r.g.coordinates).map((r) => ({ lon: r.g.coordinates[0], lat: r.g.coordinates[1], n: Number(r.n) })) };
+    } catch { grid = null; }
+  }
+  return { counts, total, points, grid };
 }
-const pointsNote = (total, pts) => (pts || !total ? '' : ` <span class="hint small">Too many to map one by one; make the shape smaller to see them as points.</span>`);
+// Grid squares as dots: bigger and darker where there are more.
+function gridDots(grid, noun) {
+  if (!grid || !grid.cells.length) return null;
+  const max = Math.max(...grid.cells.map((c) => c.n));
+  const m = Math.round(grid.cell * 111000 / 10) * 10;
+  return grid.cells.map((c) => ({ lat: c.lat, lon: c.lon, size: 2 + 7 * Math.sqrt(c.n / max), tip: `${nf.format(c.n)} ${noun} in this ${m} m square` }));
+}
+const pointsNote = (total, pts, grid) => (pts || !total ? '' : grid ? ' <span class="hint small">Too many to map one by one, so each dot is a small square sized by how many are in it; make the shape smaller to see them individually.</span>' : ` <span class="hint small">Too many to map one by one; make the shape smaller to see them as points.</span>`);
 
 async function soql(id, params, ext = 'json', base = SOCRATA) {
   const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
@@ -327,7 +345,41 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   const $ = (id) => section.querySelector(`#${id}`);
 
   let on = false;
-  const renderer = L.canvas({ padding: 0.3 });
+  // Data dots go on their own pane above the population circle and the
+  // boundaries, which would otherwise catch the mouse.  The pane ignores the
+  // mouse itself (so circles and districts stay clickable) and hovering is
+  // done here: the nearest dot within a few pixels shows its details.
+  const dotPane = map.createPane('nycDots');
+  dotPane.style.zIndex = 450;
+  dotPane.style.pointerEvents = 'none';
+  const renderer = L.canvas({ padding: 0.3, pane: 'nycDots' });
+  let hoverPts = []; // [{ latlng, tip, rad }]
+  const hoverTip = L.tooltip({ direction: 'top', offset: [0, -6], className: 'nyc-hover' });
+  let hoverFrame = 0, lastMove = null;
+  function hoverAt(cp) {
+    let best = null, bd = Infinity;
+    for (const p of hoverPts) {
+      const q = map.latLngToContainerPoint(p.latlng);
+      const d = Math.hypot(q.x - cp.x, q.y - cp.y);
+      if (d < bd && d <= p.rad + 5) { bd = d; best = p; }
+    }
+    if (best) {
+      hoverTip.setLatLng(best.latlng).setContent(best.html);
+      if (!map.hasLayer(hoverTip)) hoverTip.addTo(map);
+    } else if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip);
+    map.getContainer().classList.toggle('nyc-dot-hover', !!best);
+    return !!best;
+  }
+  const mapEl = map.getContainer();
+  mapEl.addEventListener('mousemove', (ev) => {
+    if (!on || !hoverPts.length) return;
+    lastMove = map.mouseEventToContainerPoint(ev);
+    if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; if (lastMove) hoverAt(lastMove); });
+  });
+  mapEl.addEventListener('mouseleave', () => { lastMove = null; if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip); });
+  // Touch screens have no hover: a tap near a dot shows it instead.
+  mapEl.addEventListener('pointerup', (ev) => { if (on && hoverPts.length && ev.pointerType !== 'mouse') hoverAt(map.mouseEventToContainerPoint(ev)); });
+  map.on('zoomstart movestart', () => { if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip); });
 
   // The city limits (the five boroughs, water areas included), always shown.
   let limitsLayer = null, limitsP = null;
@@ -750,16 +802,17 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     async c311(sh) {
       const days = sh.r > 4000 ? 7 : sh.r > 1200 ? 14 : 30;
       const since = new Date(Date.now() - days * 864e5).toISOString().slice(0, 19);
-      const { counts, total, points } = await countAndPoints('erm2-nwe9', {
+      const { counts, total, points, grid } = await countAndPoints('erm2-nwe9', {
         where: `created_date > '${since}' AND within_polygon(location, '${sh.wkt}')`,
         groupBy: 'complaint_type',
         pointSelect: 'complaint_type,descriptor,created_date,latitude,longitude',
         wantPoints: sh.r <= 2500,
+        gridCol: 'location', sh,
       });
-      const pts = points && points.filter((r) => r.latitude).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.complaint_type}${r.descriptor ? `: ${r.descriptor}` : ''} (${r.created_date.slice(0, 10)})` }));
+      const pts = points ? points.filter((r) => r.latitude).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.complaint_type}${r.descriptor ? `: ${r.descriptor}` : ''} (${r.created_date.slice(0, 10)})` })) : gridDots(grid, 'complaints');
       return {
         pts,
-        html: `<strong>${nf.format(total)}</strong> 311 complaints in the last ${days} days. Most common: ${counts.slice(0, 5).map(([k, v]) => `${esc(k)} (${nf.format(v)})`).join(', ') || 'none'}.${pointsNote(total, pts)}`,
+        html: `<strong>${nf.format(total)}</strong> 311 complaints in the last ${days} days. Most common: ${counts.slice(0, 5).map(([k, v]) => `${esc(k)} (${nf.format(v)})`).join(', ') || 'none'}.${pointsNote(total, points, grid)}`,
         source: cite('erm2-nwe9', '311 Service Requests from 2020 to Present'),
       };
     },
@@ -795,19 +848,20 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     async trees(sh) {
       // NYC Parks' live tree inventory (updated weekly), living trees only.
       const common = (g) => (g && g.includes(' - ') ? g.split(' - ').slice(1).join(' - ') : g || 'Unknown');
-      const { counts, total, points } = await countAndPoints('hn5i-inap', {
+      const { counts, total, points, grid } = await countAndPoints('hn5i-inap', {
         where: `tpstructure = 'Full' AND tpcondition != 'Dead' AND within_polygon(location, '${sh.wkt}')`,
         groupBy: 'genusspecies',
         pointSelect: 'genusspecies,tpcondition,dbh,location',
-        wantPoints: sh.r <= 1200,
+        wantPoints: sh.r <= 2200, maxPoints: 15000,
+        gridCol: 'location', sh,
       });
-      const pts = points && points.filter((r) => r.location).map((r) => ({
+      const pts = !points ? gridDots(grid, 'trees') : points.filter((r) => r.location).map((r) => ({
         lon: r.location.coordinates[0], lat: r.location.coordinates[1],
         tip: `${common(r.genusspecies)}${r.tpcondition ? ` (${r.tpcondition.toLowerCase()})` : ''}${r.dbh ? `, ${r.dbh} in across` : ''}`,
       }));
       return {
         pts,
-        html: `<strong>${nf.format(total)}</strong> living street and park trees. Most common: ${counts.slice(0, 5).map(([k, v]) => `${esc(common(k))} (${nf.format(v)})`).join(', ') || 'none'}.${pointsNote(total, pts)}`,
+        html: `<strong>${nf.format(total)}</strong> living street and park trees. Most common: ${counts.slice(0, 5).map(([k, v]) => `${esc(common(k))} (${nf.format(v)})`).join(', ') || 'none'}.${pointsNote(total, points, grid)}`,
         source: cite('hn5i-inap', 'Forestry Tree Points'),
       };
     },
@@ -842,10 +896,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     }
     if (r.overlay) r.overlay().addTo(g);
     const radius = r.pts && r.pts.length > 2000 ? 2.5 : 3.5;
+    hoverPts = [];
     for (const p of r.pts || []) {
       const rad = p.size || radius;
-      L.circleMarker([p.lat, p.lon], { renderer, radius: rad, stroke: rad > 2, color: '#fff', weight: 0.8, fillColor: p.colour || l.colour, fillOpacity: 0.9, bubblingMouseEvents: false })
-        .bindTooltip(esc(p.tip)).addTo(g);
+      const latlng = L.latLng(p.lat, p.lon);
+      L.circleMarker(latlng, { renderer, radius: rad, stroke: rad > 2, color: '#fff', weight: 0.8, fillColor: p.colour || l.colour, fillOpacity: 0.9, interactive: false }).addTo(g);
+      hoverPts.push({ latlng, rad, html: `<span class="dir-dot" style="background:${p.colour || l.colour}"></span> ${esc(p.tip)}` });
     }
   }
 
@@ -853,6 +909,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     const t = ++dataToken;
     const sh = shapeInfo();
     for (const l of LAYERS) if (!active().includes(l)) { groups[l.id].clearLayers(); map.removeLayer(groups[l.id]); }
+    if (!active().length || active().some((l) => !results[l.id])) { hoverPts = []; if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip); }
     if (!on) return;
     if (!sh) { $('nyc-out').innerHTML = active().length ? '<p class="hint small">Draw a circle or shape first.</p>' : ''; return; }
     if (sh.r > 15000) { $('nyc-out').innerHTML = active().length ? '<p class="hint small">Make the circle or shape smaller (up to about 15 km across from its centre) to load NYC Open Data.</p>' : ''; return; }
@@ -925,6 +982,8 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       if (limitsLayer) { map.removeLayer(limitsLayer); limitsLayer = null; }
       if (boundaryLayer) { map.removeLayer(boundaryLayer); boundaryLayer = null; }
       for (const g of Object.values(groups)) { g.clearLayers(); map.removeLayer(g); }
+      hoverPts = [];
+      if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip);
     },
     shapeChanged() {
       if (!on) return;
