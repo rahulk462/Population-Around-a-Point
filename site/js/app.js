@@ -8,6 +8,7 @@ import { vectorBase } from './basemap.js';
 import { setupAnalysis } from './analysis-ui.js';
 import { setupBuildingsTime } from './buildings-time.js';
 import { setupDirections } from './directions.js';
+import { setupNYC } from './nyc.js';
 import { setupHistory } from './history-ui.js';
 import { setupGame } from './game.js';
 
@@ -106,6 +107,7 @@ const populationToggle = L.layerGroup();
 let popOn = true;
 let view3d = null; // set up at the end, once the shapes exist
 let directions = null;
+let nyc = null;
 let streetView = null;
 let analysis = null;
 
@@ -261,6 +263,7 @@ async function runCircle() {
     if (token !== runToken || state.mode !== 'circle') return;
     showResult(res, { sizeKm: state.radiusKm * 2 });
     if (analysis) analysis.shapeChanged();
+    if (nyc) nyc.shapeChanged();
   } catch (err) {
     if (token === runToken) showError(err);
   }
@@ -450,6 +453,7 @@ async function runPolygon() {
     const perim = pathLengthKm(latlngs, true);
     showResult(res, { perimeterKm: perim, sizeKm: perim / 4 });
     if (analysis) analysis.shapeChanged();
+    if (nyc) nyc.shapeChanged();
   } catch (err) {
     if (token === runToken) showError(err);
   }
@@ -552,6 +556,7 @@ function setMode(mode) {
   map.getContainer().classList.toggle('drawing', popOn && mode === 'polygon' && !state.polyClosed);
   if (view3d) view3d.refresh();
   if (analysis) analysis.shapeChanged();
+  if (nyc) nyc.shapeChanged();
   updateHash();
 }
 for (const t of document.querySelectorAll('.tab')) t.addEventListener('click', () => setMode(t.dataset.mode));
@@ -716,17 +721,35 @@ const game = setupGame({ map, panel: $('game-slot'), ready, setBase, getBase: ()
 // Directions mode.
 directions = setupDirections({ map, panel: $('directions-slot') });
 
+// NYC mode: everything, plus New York's boundaries and NYC Open Data.
+nyc = setupNYC({
+  map, panel: $('nyc-slot'), ready,
+  getRing: () => {
+    if (!popOn) return null;
+    if (state.mode === 'circle') return geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 180);
+    return state.polyClosed && state.poly.length >= 3 ? state.poly.map((p) => [p.lng, p.lat]) : null;
+  },
+});
+
 // Start screen: pick a mode each time the app opens.
 function startMode(m) {
   document.body.classList.toggle('explore', m === 'explore');
   document.body.classList.toggle('game', m === 'game');
   document.body.classList.toggle('directions', m === 'directions');
+  document.body.classList.toggle('nyc', m === 'nyc');
   if (m === 'game') game.enter(); else game.exit();
   if (m === 'directions') directions.enter(); else directions.exit();
-  if (m !== 'explore') timeline.setOn(false);
+  if (m === 'nyc') {
+    if (!popOn) populationToggle.addTo(map);
+    setMode('circle');
+    setCentre(L.latLng(40.7536, -73.9832));
+    setRadius(1.609344);
+    nyc.enter();
+  } else nyc.exit();
+  if (m !== 'explore' && m !== 'nyc') timeline.setOn(false);
   if (m === 'explore' || m === 'game' || m === 'directions') map.removeLayer(populationToggle);
   else populationToggle.addTo(map);
-  analysis.setOn(m === 'analysis');
+  analysis.setOn(m === 'analysis' || m === 'nyc');
   if (m === 'analysis') {
     const first = analysis.section.querySelector('.an-card');
     if (first && !first.open) first.open = true;

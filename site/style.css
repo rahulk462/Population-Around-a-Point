@@ -358,3 +358,16 @@ body.directions .explore-note { display: none !important; }
 .dir-b { background: #e03131; }
 .dir-crosshair { cursor: crosshair; }
 .start-options > .start-option:last-child:nth-child(odd) { grid-column: 1 / -1; }
+
+/* NYC mode */
+.nyc-panel { display: none; border-top: 1px solid var(--line); padding: 12px 0 4px; margin-top: 8px; }
+body.nyc .nyc-panel, body.nyc .history { display: block; }
+.nyc-panel h2 { font-size: 18px; margin: 0 0 4px; }
+.nyc-panel h3 { font-size: 15px; margin: 14px 0 6px; }
+.nyc-select { display: flex; align-items: center; gap: 8px; font-size: 14px; }
+.nyc-select select { flex: 1; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; }
+.nyc-picked { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 14px; }
+.nyc-picked .an-big { margin: 4px 0; }
+.nyc-layers { display: grid; gap: 4px; font-size: 14px; }
+.nyc-layers label { display: flex; align-items: center; gap: 6px; }
+.nyc-line { font-size: 13.5px; margin: 8px 0; line-height: 1.4; }
