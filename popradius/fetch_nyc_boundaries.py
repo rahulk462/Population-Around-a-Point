@@ -3,7 +3,9 @@
     python -m popradius.fetch_nyc_boundaries
 
 Each comes from NYC Open Data, simplified on the server to about 5 m and
-rounded to 5 decimal places, so the five files total about 2 MB.
+rounded to 5 decimal places, so the five files total about 2 MB.  The city
+limits outline (citylimits.json) is merged from the borough boundaries and
+needs shapely.
 """
 from __future__ import annotations
 
@@ -38,6 +40,24 @@ def main():
             f["geometry"]["coordinates"] = _round(f["geometry"]["coordinates"])
         (OUT / f"{key}.json").write_text(json.dumps(d, separators=(",", ":")))
         print(key, len(d["features"]))
+    city_limits()
+
+
+def city_limits():
+    """The city's legal limits (the five boroughs with their water areas,
+    NYC Open Data wh2p-dxnf) merged into one outline: citylimits.json."""
+    from shapely.geometry import mapping, shape  # pip install shapely
+    from shapely.ops import unary_union
+
+    q = urllib.parse.urlencode({"$select": "boroname,the_geom", "$limit": 10})
+    with urllib.request.urlopen(f"https://data.cityofnewyork.us/resource/wh2p-dxnf.geojson?{q}", timeout=120) as r:
+        d = json.load(r)
+    merged = unary_union([shape(f["geometry"]).buffer(0) for f in d["features"]]).simplify(0.00005)
+    geom = mapping(merged)
+    geom["coordinates"] = _round(json.loads(json.dumps(geom["coordinates"])))
+    out = {"type": "FeatureCollection", "features": [{"type": "Feature", "properties": {"name": "New York City limits"}, "geometry": geom}]}
+    (OUT / "citylimits.json").write_text(json.dumps(out, separators=(",", ":")))
+    print("citylimits", geom["type"])
 
 
 if __name__ == "__main__":

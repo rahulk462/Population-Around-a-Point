@@ -76,14 +76,72 @@ function compareLine(est, cen) {
 }
 const CENSUS_CITE = '<a href="https://www.census.gov/programs-surveys/decennial-census/about/rdo/summary-files.html" target="_blank" rel="noopener">2020 Census block counts</a> (US Census Bureau)';
 
-// The shape as a Socrata MULTIPOLYGON, cut down to at most 80 points so the
-// URL stays short.
-function wktOf(ring) {
-  const step = Math.max(1, Math.ceil(ring.length / 80));
-  const pts = ring.filter((_, i) => i % step === 0);
-  const [fx, fy] = pts[0], [lx, ly] = pts[pts.length - 1];
-  if (fx !== lx || fy !== ly) pts.push(pts[0]);
-  return `MULTIPOLYGON(((${pts.map(([x, y]) => `${x.toFixed(6)} ${y.toFixed(6)}`).join(',')})))`;
+const ringArea = (r) => {
+  let a = 0;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+  return Math.abs(a / 2);
+};
+// Douglas-Peucker on an open polyline.
+function simplify(pts, tol) {
+  if (pts.length < 3) return pts.slice();
+  const keep = new Uint8Array(pts.length);
+  keep[0] = keep[pts.length - 1] = 1;
+  const stack = [[0, pts.length - 1]];
+  while (stack.length) {
+    const [a, b] = stack.pop();
+    const [ax, ay] = pts[a], [bx, by] = pts[b];
+    const dx = bx - ax, dy = by - ay, len = Math.hypot(dx, dy) || 1e-12;
+    let best = -1, bi = -1;
+    for (let i = a + 1; i < b; i++) {
+      const d = Math.abs(dy * (pts[i][0] - ax) - dx * (pts[i][1] - ay)) / len;
+      if (d > best) { best = d; bi = i; }
+    }
+    if (best > tol) { keep[bi] = 1; stack.push([a, bi], [bi, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
+}
+function simplifyRing(ring, tol) {
+  let r = ring.slice();
+  const [fx, fy] = r[0], [lx, ly] = r[r.length - 1];
+  if (fx === lx && fy === ly) r.pop();
+  if (r.length < 4) return null;
+  // Split at the point farthest from the first so both halves are open lines.
+  let far = 1, fd = -1;
+  for (let i = 1; i < r.length; i++) { const d = Math.hypot(r[i][0] - r[0][0], r[i][1] - r[0][1]); if (d > fd) { fd = d; far = i; } }
+  const a = simplify(r.slice(0, far + 1), tol), b = simplify(r.slice(far).concat([r[0]]), tol);
+  const out = a.concat(b.slice(1));
+  return out.length >= 4 ? out : null; // closed: last point equals first
+}
+function closeRing(r) {
+  const c = r.slice();
+  const [fx, fy] = c[0], [lx, ly] = c[c.length - 1];
+  if (fx !== lx || fy !== ly) c.push(c[0]);
+  return c;
+}
+// The shape as a Socrata MULTIPOLYGON, simplified to about maxPts points so
+// the query URL stays short (slivers and tiny islands are left out).
+function wktOf(polys, maxPts = 300) {
+  const total = polys.reduce((a, rings) => a + ringArea(rings[0]), 0);
+  const min = total * 0.002;
+  const kept = polys.filter((rings) => ringArea(rings[0]) >= min).map((rings) => [rings[0], ...rings.slice(1).filter((h) => ringArea(h) >= min)]);
+  let tol = 0, out = null;
+  for (let k = 0; k < 30; k++) {
+    out = [];
+    for (const rings of kept) {
+      const done = rings.map((r) => (tol ? simplifyRing(r, tol) : closeRing(r)));
+      if (!done[0]) continue; // the outline collapsed: leave the piece out
+      out.push([done[0], ...done.slice(1).filter(Boolean)]);
+    }
+    const n = out.reduce((a, rings) => a + rings.reduce((b, r) => b + r.length, 0), 0);
+    if (n <= maxPts) break;
+    tol = tol ? tol * 1.6 : 2e-5;
+  }
+  const ringTxt = (r) => `(${r.map(([x, y]) => `${x.toFixed(6)} ${y.toFixed(6)}`).join(',')})`;
+  return `MULTIPOLYGON(${out.map((rings) => `(${rings.map(ringTxt).join(',')})`).join(',')})`;
+}
+// Is a point inside polygons given as [[outer, ...holes], ...]?
+function inPolys(x, y, polys) {
+  return polys.some((rings) => inRing(x, y, rings[0]) && !rings.slice(1).some((h) => inRing(x, y, h)));
 }
 
 // Count rows by type inside the shape on NYC Open Data's side; download the
@@ -91,6 +149,7 @@ function wktOf(ring) {
 async function countAndPoints(id, { where, groupBy, pointSelect, wantPoints }) {
   const countsP = soql(id, { $select: `${groupBy} as k, count(*) as n`, $where: where, $group: groupBy, $order: 'n DESC', $limit: 50000 });
   const pointsP = wantPoints ? soql(id, { $select: pointSelect, $where: where, $limit: MAX_POINTS + 1 }) : null;
+  if (pointsP) pointsP.catch(() => {});
   const counts = (await countsP).map((r) => [r.k || 'Unknown', Number(r.n)]);
   const total = counts.reduce((a, [, n]) => a + n, 0);
   let points = null;
@@ -104,9 +163,13 @@ const pointsNote = (total, pts) => (pts || !total ? '' : ` <span class="hint sma
 
 async function soql(id, params, ext = 'json') {
   const q = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
-  const res = await fetch(`${SOCRATA}${id}.${ext}?${q}`);
-  if (!res.ok) throw new Error(`NYC Open Data did not answer (${res.status})`);
-  return res.json();
+  // NYC Open Data sometimes answers 503 when busy; try again twice.
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(`${SOCRATA}${id}.${ext}?${q}`);
+    if (res.ok) return res.json();
+    if ((res.status !== 503 && res.status !== 429) || attempt >= 2) throw new Error(`NYC Open Data did not answer (${res.status}); try again in a moment`);
+    await new Promise((r) => setTimeout(r, 2000 * (attempt + 1)));
+  }
 }
 
 // Even-odd point in ring ([lon, lat] pairs).
@@ -125,15 +188,17 @@ function topCounts(items, key, n = 5) {
   return [...c.entries()].sort((a, b) => b[1] - a[1]).slice(0, n);
 }
 
-export function setupNYC({ map, panel, ready, getRing }) {
+export function setupNYC({ map, panel, ready, getRing, onArea }) {
   const section = document.createElement('section');
   section.className = 'nyc-panel';
   section.id = 'nyc-section';
   section.innerHTML = `
     <h2>NYC mode</h2>
-    <p class="hint small">New York's own boundaries and NYC Open Data, on top of everything else. Population figures are 2025 GHS-POP estimates, compared with the 2020 Census.</p>
-    <h3>Your circle or shape</h3>
-    <div class="nyc-compare" id="nyc-compare"><p class="hint small">Loading…</p></div>
+    <p class="hint small">New York's own boundaries and NYC Open Data, on top of everything else. The dashed line is the city limits. Population figures are 2025 GHS-POP estimates, compared with the 2020 Census.</p>
+    <div id="nyc-compare-wrap">
+      <h3>Your circle or shape</h3>
+      <div class="nyc-compare" id="nyc-compare"><p class="hint small">Loading…</p></div>
+    </div>
     <h3>Boundaries</h3>
     <label class="nyc-select">Show <select id="nyc-boundary">
       <option value="">None</option>
@@ -141,7 +206,7 @@ export function setupNYC({ map, panel, ready, getRing }) {
     </select></label>
     <p class="hint small" id="nyc-boundary-hint"></p>
     <div class="nyc-picked" id="nyc-picked" hidden></div>
-    <h3>NYC Open Data in your circle or shape</h3>
+    <h3 id="nyc-data-title">NYC Open Data in your circle or shape</h3>
     <div class="nyc-layers">
       ${LAYERS.map((l) => `<label><input type="checkbox" data-layer="${l.id}"> <span class="dir-dot" style="background:${l.colour}"></span>${esc(l.label)}</label>`).join('')}
     </div>
@@ -152,13 +217,41 @@ export function setupNYC({ map, panel, ready, getRing }) {
   let on = false;
   const renderer = L.canvas({ padding: 0.3 });
 
+  // The city limits (the five boroughs, water areas included), always shown.
+  let limitsLayer = null, limitsP = null;
+  async function showLimits() {
+    if (!limitsP) {
+      limitsP = fetch('nyc/citylimits.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+      limitsP.catch(() => { limitsP = null; });
+    }
+    try {
+      const gj = await limitsP;
+      if (!on || limitsLayer) return;
+      limitsLayer = L.geoJSON(gj, { interactive: false, style: { color: '#212529', weight: 2.5, opacity: 0.85, dashArray: '8 5', fill: false } }).addTo(map);
+    } catch { /* the outline is a nicety */ }
+  }
+
   // ---- Boundaries ---------------------------------------------------------
   const boundaryCache = new Map();
   let boundaryLayer = null, picked = null, pickToken = 0;
+  // The clicked area, which stands in for the circle or shape.
+  let area = null, areaLayer = null;
+  function setArea(a) {
+    area = a;
+    if (areaLayer) { map.removeLayer(areaLayer); areaLayer = null; }
+    if (a) {
+      areaLayer = L.geoJSON(a.feature, { interactive: false, style: { color: '#5f3dc4', weight: 3, fillColor: '#7048e8', fillOpacity: 0.12 } }).addTo(map);
+    } else {
+      $('nyc-picked').hidden = true;
+    }
+    $('nyc-compare-wrap').hidden = !!a;
+    $('nyc-data-title').textContent = a ? `NYC Open Data in ${a.name}` : 'NYC Open Data in your circle or shape';
+    if (onArea) onArea(a ? { name: a.name, polys: a.polys } : null);
+  }
   async function showBoundary(kind) {
     if (boundaryLayer) { map.removeLayer(boundaryLayer); boundaryLayer = null; }
-    $('nyc-picked').hidden = true;
-    if (!kind) { $('nyc-boundary-hint').textContent = ''; return; }
+    picked = null;
+    if (!kind) { $('nyc-boundary-hint').textContent = ''; if (area) setArea(null); return; }
     const b = BOUNDARIES[kind];
     $('nyc-boundary-hint').textContent = 'Loading…';
     try {
@@ -181,7 +274,7 @@ export function setupNYC({ map, panel, ready, getRing }) {
           layer.on('click', () => pick(kind, f, layer));
         },
       }).addTo(map);
-      $('nyc-boundary-hint').innerHTML = `Click an area for its population (set Show to None to move the circle by clicking again). ${gj.features.length} areas. Source: NYC Open Data, ${cite(b.id, b.source)}.`;
+      $('nyc-boundary-hint').innerHTML = `Click an area to use it instead of your circle or shape: the population and the NYC Open Data below are then for that area. Set Show to None to get the circle back. ${gj.features.length} areas. Source: NYC Open Data, ${cite(b.id, b.source)}.`;
     } catch (err) {
       $('nyc-boundary-hint').textContent = `Could not load the boundaries: ${err.message}.`;
     }
@@ -196,10 +289,11 @@ export function setupNYC({ map, panel, ready, getRing }) {
     const box = $('nyc-picked');
     box.hidden = false;
     box.innerHTML = `<strong>${esc(b.name(f.properties))}</strong><br>Counting people…`;
+    const g = f.geometry;
+    const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
+    setArea({ name: b.name(f.properties), polys, feature: f });
     try {
       const e = await ready;
-      const g = f.geometry;
-      const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
       let pop = 0, area = 0, land = 0, landKnown = true;
       for (const rings of polys) {
         for (let h = 0; h < rings.length; h++) {
@@ -234,15 +328,20 @@ export function setupNYC({ map, panel, ready, getRing }) {
 
   // The shape as a ring, plus the circle around it (centre and radius in m).
   function shapeInfo() {
-    const ring = getRing();
-    if (!ring || ring.length < 3) return null;
+    let polys;
+    if (area) polys = area.polys;
+    else {
+      const ring = getRing();
+      if (!ring || ring.length < 3) return null;
+      polys = [[ring]];
+    }
     let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
-    for (const [x, y] of ring) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
+    for (const rings of polys) for (const [x, y] of rings[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
     const lat = (s + n) / 2, lon = (w + e) / 2;
     const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110574;
     let r = 0;
-    for (const [x, y] of ring) r = Math.max(r, Math.hypot((x - lon) * kx, (y - lat) * ky));
-    return { ring, w, e, s, n, lat, lon, r: Math.ceil(r), wkt: wktOf(ring) };
+    for (const rings of polys) for (const [x, y] of rings[0]) r = Math.max(r, Math.hypot((x - lon) * kx, (y - lat) * ky));
+    return { polys, inside: (x, y) => inPolys(x, y, polys), w, e, s, n, lat, lon, r: Math.ceil(r), wkt: wktOf(polys) };
   }
 
   const fetchers = {
@@ -272,7 +371,7 @@ export function setupNYC({ map, panel, ready, getRing }) {
         });
         fetchers._schools.catch(() => { fetchers._schools = null; });
       }
-      const rows = (await fetchers._schools).filter((r) => r.latitude && inRing(Number(r.longitude), Number(r.latitude), sh.ring));
+      const rows = (await fetchers._schools).filter((r) => r.latitude && sh.inside(Number(r.longitude), Number(r.latitude)));
       const kind = (r) => (r.facsubgrp === 'CHARTER K-12 SCHOOLS' ? 'charter' : (r.factype || 'school').replace(/ - PUBLIC$/, '').toLowerCase());
       const top = topCounts(rows.map((r) => ({ k: kind(r) })), 'k', 5);
       return {
@@ -376,6 +475,7 @@ export function setupNYC({ map, panel, ready, getRing }) {
     if (!ring || ring.length < 3) { out.innerHTML = '<p class="hint small">Draw a circle or shape to compare it with the 2020 Census.</p>'; return; }
     try {
       const e = await ready;
+      if (area) return;
       const [res, cen] = await Promise.all([e.polygon(ring.map(([x, y]) => [y, x])), census2020([[ring]])]);
       if (t !== compareToken) return;
       if (cen === 0 && res.population < 50) { out.innerHTML = '<p class="hint small">No 2020 Census population here; move the circle or shape into the five boroughs.</p>'; return; }
@@ -392,6 +492,7 @@ export function setupNYC({ map, panel, ready, getRing }) {
     enter() {
       on = true;
       map.setView([40.72, -73.95], 11);
+      showLimits();
       if ($('nyc-boundary').value) showBoundary($('nyc-boundary').value);
       refreshData();
       refreshCompare();
@@ -399,6 +500,8 @@ export function setupNYC({ map, panel, ready, getRing }) {
     exit() {
       on = false;
       dataToken++;
+      if (area) setArea(null);
+      if (limitsLayer) { map.removeLayer(limitsLayer); limitsLayer = null; }
       if (boundaryLayer) { map.removeLayer(boundaryLayer); boundaryLayer = null; }
       for (const g of Object.values(groups)) { g.clearLayers(); map.removeLayer(g); }
     },

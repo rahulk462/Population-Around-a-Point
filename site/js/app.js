@@ -260,7 +260,7 @@ async function runCircle() {
   try {
     const e = await ready;
     const res = await e.circle(state.centre.lat, state.centre.lng, state.radiusKm);
-    if (token !== runToken || state.mode !== 'circle') return;
+    if (token !== runToken || state.mode !== 'circle' || nycArea) return;
     showResult(res, { sizeKm: state.radiusKm * 2 });
     if (analysis) analysis.shapeChanged();
     if (nyc) nyc.shapeChanged();
@@ -441,6 +441,50 @@ function closePoly() {
   onPolyChanged();
 }
 
+// NYC mode: a clicked district replaces the circle or shape until the
+// boundaries are switched off.  { name, polys: [[outer, ...holes], ...] } with
+// rings as [lon, lat] pairs.
+let nycArea = null;
+function largestRing(polys) {
+  let best = null, bestA = -1;
+  for (const rings of polys) {
+    const r = rings[0];
+    let a = 0;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j][0] * r[i][1] - r[i][0] * r[j][1];
+    if (Math.abs(a) > bestA) { bestA = Math.abs(a); best = r; }
+  }
+  return best;
+}
+async function runNycArea() {
+  const area = nycArea;
+  const token = ++runToken;
+  showLoading();
+  try {
+    const e = await ready;
+    let res = null;
+    for (const rings of area.polys) {
+      for (let h = 0; h < rings.length; h++) {
+        const r = await e.polygon(rings[h].map(([x, y]) => [y, x]));
+        const sign = h === 0 ? 1 : -1;
+        if (!res) { res = { ...r, notes: [...(r.notes || [])] }; continue; }
+        res.population += sign * r.population;
+        res.areaKm2 += sign * r.areaKm2;
+        res.cells += r.cells;
+        res.ms += r.ms;
+        if (res.landKm2 != null) res.landKm2 = r.landKm2 == null ? null : res.landKm2 + sign * r.landKm2;
+      }
+    }
+    if (token !== runToken || nycArea !== area) return;
+    showResult(res, {});
+  } catch (err) {
+    if (token === runToken) showError(err);
+  }
+}
+function setNycArea(area) {
+  nycArea = area;
+  setMode(state.mode);
+}
+
 async function runPolygon() {
   if (!state.polyClosed || state.poly.length < 3) return;
   const token = ++runToken;
@@ -449,7 +493,7 @@ async function runPolygon() {
     const e = await ready;
     const latlngs = polyLatLngs();
     const res = await e.polygon(latlngs);
-    if (token !== runToken || state.mode !== 'polygon') return;
+    if (token !== runToken || state.mode !== 'polygon' || nycArea) return;
     const perim = pathLengthKm(latlngs, true);
     showResult(res, { perimeterKm: perim, sizeKm: perim / 4 });
     if (analysis) analysis.shapeChanged();
@@ -490,7 +534,7 @@ map.on('click', (ev) => {
   if (streetView && streetView.isOn()) return; // street view handles the click
   if (analysis && analysis.capturesClicks()) return; // drawing an analysis zone
   if (directions && directions.capturesClicks()) return;
-  if (!popOn) return;
+  if (!popOn || nycArea) return;
   if (state.mode === 'circle') { setCentre(ev.latlng); return; }
   if (state.polyClosed) return;
   // Wait briefly so a double-click (which closes the shape) does not add two points.
@@ -514,7 +558,7 @@ map.on('click', (ev) => {
 map.on('dblclick', (ev) => {
   if (analysis && analysis.capturesClicks()) return;
   if (directions && directions.capturesClicks()) return;
-  if (state.mode !== 'polygon' || state.polyClosed) return;
+  if (nycArea || state.mode !== 'polygon' || state.polyClosed) return;
   clearTimeout(clickTimer);
   L.DomEvent.stop(ev);
   if (state.poly.length >= 2) {
@@ -532,10 +576,17 @@ function setMode(mode) {
     t.classList.toggle('active', on);
     t.setAttribute('aria-selected', String(on));
   }
-  $('circle-controls').hidden = mode !== 'circle';
-  $('polygon-controls').hidden = mode !== 'polygon';
-  $('compare-section').hidden = mode !== 'circle';
-  if (!popOn) {
+  $('circle-controls').hidden = mode !== 'circle' || !!nycArea;
+  $('polygon-controls').hidden = mode !== 'polygon' || !!nycArea;
+  $('compare-section').hidden = mode !== 'circle' || !!nycArea;
+  $('nyc-area-note').hidden = !nycArea;
+  document.querySelector('#result .pop-label').textContent = nycArea && popOn ? `Estimated population of ${nycArea.name}` : 'Estimated population';
+  if (popOn && nycArea) {
+    for (const l of [polyLayer, polyLine, rubber, handles, circleLayer, centreMarker, radiusMarker]) l.remove();
+    map.doubleClickZoom.enable();
+    $('nyc-area-name').textContent = nycArea.name;
+    runNycArea();
+  } else if (!popOn) {
     for (const l of [polyLayer, polyLine, rubber, handles, circleLayer, centreMarker, radiusMarker]) l.remove();
     map.doubleClickZoom.enable();
     runToken++;
@@ -553,7 +604,7 @@ function setMode(mode) {
     redrawPoly();
     if (state.polyClosed) runPolygon(); else { runToken++; showDrawingStatus(); }
   }
-  map.getContainer().classList.toggle('drawing', popOn && mode === 'polygon' && !state.polyClosed);
+  map.getContainer().classList.toggle('drawing', popOn && !nycArea && mode === 'polygon' && !state.polyClosed);
   if (view3d) view3d.refresh();
   if (analysis) analysis.shapeChanged();
   if (nyc) nyc.shapeChanged();
@@ -677,6 +728,7 @@ view3d = setup3D({
   layersControl,
   getShape: () => {
     if (!popOn) return null;
+    if (nycArea) return largestRing(nycArea.polys);
     if (state.mode === 'circle') {
       return geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 360);
     }
@@ -698,6 +750,7 @@ analysis = setupAnalysis({
   colour: shapeColour,
   getShape: () => {
     if (!popOn) return null;
+    if (nycArea) return { kind: 'polygon', latlngs: largestRing(nycArea.polys).map(([x, y]) => [y, x]) };
     if (state.mode === 'circle') return { kind: 'circle', lat: state.centre.lat, lon: state.centre.lng, radiusKm: state.radiusKm };
     return state.polyClosed && state.poly.length >= 3 ? { kind: 'polygon', latlngs: polyLatLngs() } : null;
   },
@@ -724,6 +777,7 @@ directions = setupDirections({ map, panel: $('directions-slot') });
 // NYC mode: everything, plus New York's boundaries and NYC Open Data.
 nyc = setupNYC({
   map, panel: $('nyc-slot'), ready,
+  onArea: setNycArea,
   getRing: () => {
     if (!popOn) return null;
     if (state.mode === 'circle') return geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 180);

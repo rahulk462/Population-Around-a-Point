@@ -35,6 +35,9 @@ export function setupHistory({ map, panel, localBase }) {
   section.className = 'history';
   section.id = 'history-section';
   section.innerHTML = `
+    <!-- Population by year was removed from the page (2026-12-01); the
+         controls stay hidden so the code below still has its elements. -->
+    <div class="history-pop" hidden>
     <h2>Change over time</h2>
     <p class="hint small">Population from 1975 to 2030 (GHS-POP estimates and projections), coloured by people per km². Drag the slider or press play.</p>
     <label class="toggle"><input type="checkbox" id="history-on"> Show population by year</label>
@@ -44,7 +47,8 @@ export function setupHistory({ map, panel, localBase }) {
       <output id="history-label">2025</output>
     </div>
     <div class="history-scale"><span>20</span><span class="bar"></span><span>50,000 per km²</span></div>
-    <p class="history-stats" id="history-stats" aria-live="polite"></p>`;
+    <p class="history-stats" id="history-stats" aria-live="polite"></p>
+    </div>`;
   panel.append(section);
   const $ = (id) => section.querySelector(`#${id}`);
 
