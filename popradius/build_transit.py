@@ -123,6 +123,16 @@ BBBIKE_NAMES = {
 }
 _bbbike_dirs = None
 
+# Geofabrik region extracts for cities BBBike does not cover (bigger files,
+# clipped to the city's box when read).
+GEOFABRIK = "https://download.geofabrik.de/"
+GEOFABRIK_REGIONS = {
+    "boston": "north-america/us/massachusetts", "atlanta": "north-america/us/georgia",
+    "sao-paulo": "south-america/brazil/sudeste", "brussels": "europe/belgium", "milan": "europe/italy/nord-ovest",
+    "prague": "europe/czech-republic", "athens": "europe/greece", "dubai": "asia/gcc-states",
+    "osaka": "asia/japan/kansai",
+}
+
 
 def bbbike_name(slug: str) -> str | None:
     global _bbbike_dirs
@@ -228,7 +238,14 @@ def build_city(city: dict, workdir: Path | None = None) -> dict:
                 log.info("%s: BBBike extract %s", city["slug"], name)
                 data = routes_from_pbf(f"{BBBIKE}{name}/{name}.osm.pbf", city["bbox"], workdir)
         except Exception as exc:
-            log.warning("%s: BBBike failed (%s), trying Overpass", city["slug"], exc)
+            log.warning("%s: BBBike failed (%s)", city["slug"], exc)
+        region = GEOFABRIK_REGIONS.get(city["slug"])
+        if data is None and region:
+            try:
+                log.info("%s: Geofabrik extract %s", city["slug"], region)
+                data = routes_from_pbf(f"{GEOFABRIK}{region}-latest.osm.pbf", city["bbox"], workdir)
+            except Exception as exc:
+                log.warning("%s: Geofabrik failed (%s), trying Overpass", city["slug"], exc)
     if data is None:
         q = (f'[out:json][timeout:360][maxsize:1073741824];'
              f'relation["type"="route"]["route"~"^(subway|monorail|light_rail|tram|train)$"]({s},{w},{n},{e});'
