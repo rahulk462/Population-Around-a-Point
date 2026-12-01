@@ -153,10 +153,21 @@ def routes_from_pbf(url: str, bbox, workdir: Path, keep: bool = False) -> dict:
 
     path = workdir / url.rsplit("/", 1)[1]
     if not path.exists():
-        req = urllib.request.Request(url, headers={"User-Agent": "population-around-a-point (GitHub Pages build)"})
-        with urllib.request.urlopen(req, timeout=600) as r, open(path, "wb") as f:
-            while chunk := r.read(1 << 20):
-                f.write(chunk)
+        part = path.with_suffix(".part")
+        # curl over IPv4: some download hosts publish IPv6 addresses that
+        # GitHub's runners cannot reach, and Python's downloader gives up.
+        import shutil
+        import subprocess
+
+        if shutil.which("curl"):
+            subprocess.run(["curl", "-4", "-fsSL", "--retry", "3", "--connect-timeout", "30",
+                            "-A", "population-around-a-point (GitHub Pages build)", "-o", str(part), url], check=True)
+        else:
+            req = urllib.request.Request(url, headers={"User-Agent": "population-around-a-point (GitHub Pages build)"})
+            with urllib.request.urlopen(req, timeout=600) as r, open(part, "wb") as f:
+                while chunk := r.read(1 << 20):
+                    f.write(chunk)
+        part.replace(path)
     rels, wanted = [], set()
     for rel in osmium.FileProcessor(str(path), osmium.osm.RELATION):
         if rel.tags.get("type") != "route" or rel.tags.get("route") not in MODES:
