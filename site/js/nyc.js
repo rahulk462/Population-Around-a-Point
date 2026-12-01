@@ -85,22 +85,32 @@ function loadCensus() {
 }
 // 2020 Census people in polygons, each a list of rings ([lon, lat] pairs,
 // first the outline, then holes).
-async function census2020(polys) {
-  const { pts } = await loadCensus();
+// People and children (under 18) in polygons from the 2020 Census blocks.
+async function censusPeople(polys) {
+  const { pts, stride = 3 } = await loadCensus();
   const boxes = polys.map((rings) => {
     let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
     for (const [x, y] of rings[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
     return { rings, w, e, s, n };
   });
-  let total = 0;
-  for (let i = 0; i < pts.length; i += 3) {
+  let total = 0, kids = 0;
+  const blocks = [];
+  for (let i = 0; i < pts.length; i += stride) {
     const x = pts[i], y = pts[i + 1];
     for (const b of boxes) {
       if (x < b.w || x > b.e || y < b.s || y > b.n) continue;
-      if (inRing(x, y, b.rings[0]) && !b.rings.slice(1).some((h) => inRing(x, y, h))) { total += pts[i + 2]; break; }
+      if (inRing(x, y, b.rings[0]) && !b.rings.slice(1).some((h) => inRing(x, y, h))) {
+        total += pts[i + 2];
+        if (stride > 3) kids += pts[i + 3];
+        blocks.push(i);
+        break;
+      }
     }
   }
-  return total;
+  return { pop: total, kids, blocks };
+}
+async function census2020(polys) {
+  return (await censusPeople(polys)).pop;
 }
 function compareLine(est, cen) {
   const d = cen > 0 ? ((est - cen) / cen) * 100 : null;
@@ -272,6 +282,25 @@ function loadFlood() {
   }
   return floodP;
 }
+// 2020 Census residents whose block's interior point lies within one
+// pixel (about 25 m) of flooding.  idx: indexes into pts (all when null).
+function floodPeople({ meta, cat }, pts, stride, idx) {
+  const [W, , , N] = meta.bounds;
+  const dx = (meta.bounds[2] - W) / meta.width, dy = (N - meta.bounds[1]) / meta.height;
+  let wet = 0;
+  const one = (i) => {
+    const px = Math.floor((pts[i] - W) / dx), py = Math.floor((N - pts[i + 1]) / dy);
+    for (let y = py - 1; y <= py + 1; y++) {
+      if (y < 0 || y >= meta.height) continue;
+      for (let x = px - 1; x <= px + 1; x++) {
+        if (x >= 0 && x < meta.width && cat[y * meta.width + x]) { wet += pts[i + 2]; return; }
+      }
+    }
+  };
+  if (idx) for (const i of idx) one(i);
+  else for (let i = 0; i < pts.length; i += stride) one(i);
+  return wet;
+}
 // Pixels of each flood category inside polygons, by scanline fill.
 function floodCounts({ meta, cat }, polys) {
   const [W, S, E, N] = meta.bounds;
@@ -314,19 +343,19 @@ let blockCdP = null;
 function blockCds() {
   if (!blockCdP) {
     blockCdP = (async () => {
-      const [{ pts }, cd] = await Promise.all([loadCensus(), fetch('nyc/cd.json').then((r) => r.json())]);
+      const [{ pts, stride = 3 }, cd] = await Promise.all([loadCensus(), fetch('nyc/cd.json').then((r) => r.json())]);
       const areas = cd.features.map((f) => {
         const g = f.geometry, polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
         let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
         for (const rings of polys) for (const [x, y] of rings[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
         return { id: String(Number(f.properties.boro_cd)), polys, w, e, s, n };
       });
-      const out = new Array(pts.length / 3).fill(null);
-      for (let i = 0; i < pts.length; i += 3) {
+      const out = new Array(pts.length / stride).fill(null);
+      for (let i = 0; i < pts.length; i += stride) {
         const x = pts[i], y = pts[i + 1];
-        for (const a of areas) if (x >= a.w && x <= a.e && y >= a.s && y <= a.n && inPolys(x, y, a.polys)) { out[i / 3] = a.id; break; }
+        for (const a of areas) if (x >= a.w && x <= a.e && y >= a.s && y <= a.n && inPolys(x, y, a.polys)) { out[i / stride] = a.id; break; }
       }
-      return { pts, cdOf: out };
+      return { pts, stride, cdOf: out };
     })();
     blockCdP.catch(() => { blockCdP = null; });
   }
@@ -546,8 +575,10 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110574;
     let r = 0;
     for (const rings of polys) for (const [x, y] of rings[0]) r = Math.max(r, Math.hypot((x - lon) * kx, (y - lat) * ky));
-    let popP = null;
+    let popP = null, peopleP = null;
     return {
+      // 2020 Census residents and children in the shape.
+      people: () => (peopleP ||= censusPeople(polys)),
       polys, inside: (x, y) => inPolys(x, y, polys), w, e, s, n, lat, lon, r: Math.ceil(r), wkt: wktOf(polys),
       // GHS-POP people, area and land in the shape (holes subtracted).
       pop: () => (popP ||= (async () => {
@@ -565,6 +596,43 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         return { population, areaKm2, landKm2: landKnown ? landKm2 : areaKm2 };
       })()),
     };
+  }
+
+  // ---- Per-person rates: a layer's count per resident (2020 Census) next
+  // to the same rate for the whole city.  City totals are fetched once.
+  const cityTotals = new Map();
+  const cityTotal = (key, fn) => {
+    if (!cityTotals.has(key)) {
+      const p = fn();
+      p.catch(() => cityTotals.delete(key));
+      cityTotals.set(key, p);
+    }
+    return cityTotals.get(key);
+  };
+  // Citywide counts too slow to ask for live, from scripts/nyc_city_totals.py.
+  const slowTotal = (key) => cityTotal('slow', () => fetch('nyc/city_totals.json').then((r) => r.json())).then((t) => t[key] ?? null, () => null);
+  const fmtRate = (v) => (v >= 100 ? nf.format(v) : v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
+  const vsCity = (r, c) => {
+    const x = r / c;
+    return x >= 1.15 ? `<span class="nyc-hi">${x >= 2 ? `${x.toFixed(1)}× the` : `${Math.round((x - 1) * 100)}% above the`} city rate</span>`
+      : x <= 0.87 ? `<span class="nyc-lo">${x <= 0.5 ? `${(1 / x).toFixed(1)}× below the` : `${Math.round((1 - x) * 100)}% below the`} city rate</span>`
+      : 'about the city rate';
+  };
+  // count: in the shape; per: e.g. 1000; what: "311 complaints"; cityCount:
+  // a promise of the city's count; basis: 'pop' or 'kids'.  Gives the
+  // headline line shown above a layer's details.
+  async function rateHtml(sh, { count, per, what, cityCount, basis = 'pop', note = '' }) {
+    try {
+      const [people, census, city] = await Promise.all([sh.people(), loadCensus(), cityCount]);
+      const denom = basis === 'kids' ? people.kids : people.pop;
+      const cityDenom = basis === 'kids' ? census.kids : census.total;
+      const who = basis === 'kids' ? 'children' : 'residents';
+      if (denom < 200) return `<div class="nyc-rate nyc-rate-none">Too few ${who} here for a per-person rate (${nf.format(denom)} in the 2020 Census).</div>`;
+      const r = (count / denom) * per, c = city != null && cityDenom ? (Number(city) / cityDenom) * per : null;
+      return `<div class="nyc-rate"><strong>${fmtRate(r)}</strong> ${what} per ${nf.format(per)} ${who}${note}${c ? `<span class="nyc-rate-city">city: ${fmtRate(c)} · ${vsCity(r, c)}</span>` : ''}</div>`;
+    } catch {
+      return '';
+    }
   }
 
   const fetchers = {
@@ -592,7 +660,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         }
       }
       const killed = Number(tot.killed) || 0;
+      const rate = rateHtml(sh, {
+        count: (Number(tot.inj) || 0) + killed, per: 10000, what: 'people hurt or killed in crashes a year',
+        cityCount: cityTotal('collisions', async () => { const [c] = await soql('h9gi-nx95', { $select: 'sum(number_of_persons_injured) as i, sum(number_of_persons_killed) as k', $where: `crash_date > '${ago(365)}'` }); return (Number(c.i) || 0) + (Number(c.k) || 0); }),
+        note: ' <span class="hint small">(counted where the crash happened, so busy roads and places many people visit rank high)</span>',
+      });
       return {
+        rate,
         pts,
         html: `<strong>${nf.format(n)}</strong> crashes in the last 12 months: <strong>${nf.format(Number(tot.inj) || 0)}</strong> people injured and <strong>${nf.format(killed)}</strong> killed. ${pct(Number(ped.n), n)} of crashes hurt a pedestrian (${nf.format(Number(tot.pi) || 0)} injured, ${nf.format(Number(tot.pk) || 0)} killed) and ${pct(Number(cyc.n), n)} a cyclist (${nf.format(Number(tot.ci) || 0)} injured, ${nf.format(Number(tot.ck) || 0)} killed).${pts ? ' Dots are crashes with injuries; black ones killed someone.' : n ? ' <span class="hint small">Make the shape smaller to see the crashes with injuries as dots.</span>' : ''}`,
         source: cite('h9gi-nx95', 'Motor Vehicle Collisions - Crashes'),
@@ -614,15 +688,21 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const monthName = d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
       const daily = rows.map((r) => ({ ...r, day: Number(r.r) / days }));
       const total = daily.reduce((a, r) => a + r.day, 0);
-      const p = await sh.pop();
+      const p = await sh.people();
       const max = Math.max(1, ...daily.map((r) => r.day));
+      const rate = rateHtml(sh, {
+        count: total, per: 100, what: 'subway entries a day',
+        cityCount: cityTotal(`subway ${month}`, async () => { const [c] = await soql('ak4z-sape', { $select: 'sum(ridership) as r', $where: `month = '${month}'` }, 'json', NYS); return Number(c.r) / days; }),
+        note: ' <span class="hint small">(commuters and visitors count where they enter)</span>',
+      });
       return {
+        rate,
         pts: daily.map((r) => ({ lat: Number(r.lat), lon: Number(r.lon), size: 3 + 9 * Math.sqrt(r.day / max), tip: `${r.station_complex}: ${nf.format(r.day)} riders a day` })),
         html: rows.length
-          ? `<strong>${nf.format(Math.round(p.population / 100) * 100)}</strong> people live here; <strong>${nf.format(Math.round(total / 100) * 100)}</strong> riders enter its ${rows.length} subway station${rows.length === 1 ? '' : 's'} each day (average for ${monthName}). Busiest: ${daily.slice(0, 3).map((r) => `${esc(r.station_complex)} (${nf.format(r.day)})`).join(', ')}.`
+          ? `<strong>${nf.format(p.pop)}</strong> people lived here in 2020; <strong>${nf.format(Math.round(total / 100) * 100)}</strong> riders enter its ${rows.length} subway station${rows.length === 1 ? '' : 's'} each day (average for ${monthName}). Busiest: ${daily.slice(0, 3).map((r) => `${esc(r.station_complex)} (${nf.format(r.day)})`).join(', ')}.`
           : 'No subway stations in the shape.',
         publisher: 'data.ny.gov (MTA)',
-        source: `${citeNYS('ak4z-sape', 'MTA Subway Station Monthly Ridership')}; people: GHS-POP 2025`,
+        source: `${citeNYS('ak4z-sape', 'MTA Subway Station Monthly Ridership')}; residents: ${CENSUS_CITE}`,
       };
     },
     async citibike(sh) {
@@ -637,8 +717,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const live = inside.filter((x) => x.s.is_installed && x.s.is_renting);
       const bikes = sumOf(live.map((x) => x.s), 'num_bikes_available'), ebikes = sumOf(live.map((x) => x.s), 'num_ebikes_available');
       const docks = sumOf(live.map((x) => x.s), 'num_docks_available');
+      const rate = rateHtml(sh, {
+        count: sumOf(inside, 'capacity'), per: 1000, what: 'Citi Bike docks',
+        cityCount: cityTotal('citibike', async () => sumOf(info.data.stations.filter((x) => x.region_id === '71'), 'capacity')),
+      });
       const when = new Date((status.last_updated || Date.now() / 1000) * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
       return {
+        rate,
         pts: inside.map((x) => {
           const b = x.s.num_bikes_available || 0;
           return { lat: x.lat, lon: x.lon, colour: !x.s.is_renting ? '#adb5bd' : b === 0 ? '#fa5252' : b < 3 ? '#fab005' : '#0f8ce0',
@@ -667,7 +752,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       let median = null;
       for (let acc = 0, i = 0; i < ys.length; i++) { acc += ys[i][1]; if (acc >= nb / 2) { median = ys[i][0]; break; } }
       const pre1940 = ys.filter(([y]) => y < 1940).reduce((a, [, n]) => a + n, 0);
+      const rate = rateHtml(sh, {
+        count: units, per: 100, what: 'homes',
+        cityCount: cityTotal('pluto', async () => { const [c] = await soql('64uk-42ks', { $select: 'sum(unitsres) as u' }); return Number(c.u); }),
+        note: ' <span class="hint small">(more homes per resident can mean smaller households or empty homes)</span>',
+      });
       return {
+        rate,
         html: lots
           ? `<strong>${nf.format(lots)}</strong> tax lots with <strong>${nf.format(units)}</strong> homes. Median building year: <strong>${median ?? '–'}</strong> (${pct(pre1940, nb)} built before 1940). <strong>${pct(resArea, area)}</strong> residential or mixed use by lot area. Largest uses: ${top.map((r) => `${pct(Number(r.a), area)} ${LU[Number(r.landuse)] || 'other'}`).join(', ')}. Main zoning: ${zones.filter((z) => z.zonedist1).map((z) => `${esc(z.zonedist1)} (${pct(Number(z.a), area)})`).join(', ')}.`
           : 'No tax lots in the shape.',
@@ -688,7 +779,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         $where: `violationstatus = 'Open' AND class = 'C' AND latitude IS NOT NULL AND within_polygon(make_point(latitude::number, longitude::number), '${sh.wkt}')`,
         $group: 'housenumber, streetname', $order: 'n DESC', $limit: 3,
       });
+      const rate = rateHtml(sh, {
+        count: by.C || 0, per: 1000, what: 'open class C (immediately hazardous) violations',
+        cityCount: slowTotal('hpd_class_c'),
+      });
       return {
+        rate,
         html: `<strong>${nf.format(total)}</strong> open housing code violations: <strong>${nf.format(by.C || 0)}</strong> class C (immediately hazardous, such as no heat or lead paint), ${nf.format(by.B || 0)} class B (hazardous) and ${nf.format(by.A || 0)} class A (non-hazardous).${worst.length ? ` Most class C: ${worst.map((w) => `${esc(`${w.housenumber} ${w.streetname}`)} (${nf.format(Number(w.n))})`).join(', ')}.` : ''}`,
         source: `${cite('wvxf-dwi5', 'Housing Maintenance Code Violations')} (HPD)`,
       };
@@ -700,7 +796,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       });
       const nc = rows.filter((r) => r.reporting_construction_type === 'New Construction'), pres = rows.filter((r) => r.reporting_construction_type !== 'New Construction');
       const units = sumOf(rows, 'all_counted_units'), low = sumOf(rows, 'extremely_low_income_units') + sumOf(rows, 'very_low_income_units');
+      const rate = rateHtml(sh, {
+        count: units, per: 1000, what: 'affordable homes built or preserved since 2014',
+        cityCount: cityTotal('affordable', async () => { const [c] = await soql('hg8x-zxpr', { $select: 'sum(all_counted_units) as u' }); return Number(c.u); }),
+      });
       return {
+        rate,
         pts: rows.length <= MAX_POINTS ? rows.filter((r) => r.latitude).map((r) => ({
           lat: Number(r.latitude), lon: Number(r.longitude), colour: r.reporting_construction_type === 'New Construction' ? '#37b24d' : '#94d82d',
           tip: `${r.house_number || ''} ${r.street_name || ''}: ${nf.format(Number(r.all_counted_units) || 0)} affordable homes (${(r.reporting_construction_type || '').toLowerCase()}${r.building_completion_date ? `, done ${r.building_completion_date.slice(0, 4)}` : ', in progress'})`,
@@ -723,7 +824,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       ]);
       const total = sumOf(work, 'n');
       const homes = sumOf(nb, 'proposed_dwelling_units');
+      const rate = rateHtml(sh, {
+        count: homes, per: 1000, what: 'new homes permitted in the last 2 years',
+        cityCount: cityTotal('permits', async () => { const [c] = await soql('w9ak-ipjd', { $select: 'sum(proposed_dwelling_units::number) as u', $where: `job_type = 'New Building' AND job_filing_number like '%-I1' AND first_permit_date > '${ago(730)}'` }); return Number(c.u); }),
+      });
       return {
+        rate,
         pts: nb.filter((r) => r.latitude).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), size: 4 + Math.min(8, Number(r.proposed_no_of_stories) || 0) / 1.5,
           tip: `New building, ${r.house_no} ${r.street_name}: ${r.proposed_no_of_stories || '?'} stories, ${nf.format(Number(r.proposed_dwelling_units) || 0)} homes (first permit ${(r.first_permit_date || '').slice(0, 10)})` })),
         html: `<strong>${nf.format(total)}</strong> construction permits issued in the last 12 months (${work.slice(0, 4).map((w) => `${nf.format(Number(w.n))} ${esc((w.work_type || 'other').toLowerCase())}`).join(', ')}). <strong>${nf.format(nb.length)}</strong> new buildings got their first permit in the last 2 years, with ${nf.format(homes)} homes planned; they are the dots.`,
@@ -737,7 +843,17 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const wet = nuis + deep + tide;
       const land = p.landKm2 || p.areaKm2;
       const [W, S, E, N] = fl.meta.bounds;
+      let rate = '';
+      try {
+        const [people, census] = await Promise.all([sh.people(), loadCensus()]);
+        if (people.pop >= 200) {
+          const here = floodPeople(fl, census.pts, census.stride, people.blocks) / people.pop * 100;
+          const city = await cityTotal('flood', async () => floodPeople(fl, census.pts, census.stride, null) / census.total * 100);
+          rate = `<div class="nyc-rate"><strong>${here.toFixed(here < 10 ? 1 : 0)}%</strong> of residents live on blocks with flooding at or near their centre<span class="nyc-rate-city">city: ${city.toFixed(1)}% · ${vsCity(here, city)}</span></div>`;
+        }
+      } catch { /* the rest still shows */ }
       return {
+        rate,
         overlay: () => L.imageOverlay('nyc/flood2050.png', [[S, W], [N, E]], { opacity: 0.8, interactive: false, className: 'nyc-flood' }),
         html: `<strong>${pct(wet, land)}</strong> of the land (${wet.toFixed(2)} km²) floods in a moderate storm (2.13 inches of rain an hour) with 2050 sea levels: ${nuis.toFixed(2)} km² of nuisance flooding (4 in to 1 ft, light blue), ${deep.toFixed(2)} km² deep and contiguous (over 1 ft, dark blue) and ${tide.toFixed(2)} km² from future high tides (purple).`,
         source: `${cite('9i7c-xyvv', 'NYC Stormwater Flood Maps')} (Mayor's Office of Climate and Environmental Justice)`,
@@ -751,11 +867,11 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         })();
         fetchers._air.catch(() => { fetchers._air = null; });
       }
-      const [rows, { pts, cdOf }] = await Promise.all([fetchers._air, blockCds()]);
+      const [rows, { pts, stride, cdOf }] = await Promise.all([fetchers._air, blockCds()]);
       const weights = new Map();
       let people = 0;
-      for (let i = 0; i < pts.length; i += 3) {
-        const cd = cdOf[i / 3];
+      for (let i = 0; i < pts.length; i += stride) {
+        const cd = cdOf[i / stride];
         if (!cd || !sh.inside(pts[i], pts[i + 1])) continue;
         weights.set(cd, (weights.get(cd) || 0) + pts[i + 2]);
         people += pts[i + 2];
@@ -792,7 +908,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       for (const r of all) g[r.grade]++;
       const colours = { A: '#2f9e44', B: '#f59f00', C: '#e03131' };
       const shown = all.filter((r) => r.lat && Number(r.lat) !== 0);
+      const rate = rateHtml(sh, {
+        count: all.length, per: 1000, what: 'restaurants',
+        cityCount: cityTotal('restaurants', async () => { const [c] = await soql('43nn-pn8j', { $select: 'count(distinct camis) as n', $where: `grade in ('A', 'B', 'C') AND grade_date > '${ago(3 * 365)}'` }); return Number(c.n); }),
+        note: ' <span class="hint small">(places many people visit rank high)</span>',
+      });
       return {
+        rate,
         pts: shown.length <= MAX_POINTS ? shown.map((r) => ({ lat: Number(r.lat), lon: Number(r.lon), colour: colours[r.grade], tip: `${r.dba} (${(r.cuisine_description || '').trim()}): ${r.grade}, graded ${r.d.slice(0, 10)}` })) : null,
         html: all.length
           ? `<strong>${nf.format(all.length)}</strong> graded restaurants: <strong>${pct(g.A, all.length)}</strong> A (${nf.format(g.A)}), ${pct(g.B, all.length)} B (${nf.format(g.B)}) and ${pct(g.C, all.length)} C (${nf.format(g.C)}). Hover a dot to check a favourite spot.${shown.length > MAX_POINTS ? ' <span class="hint small">Make the shape smaller to see them as dots.</span>' : ''}`
@@ -809,7 +931,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       ]);
       const live = links.filter((k) => /live/i.test(k.link_installation_status || ''));
       const free = hot.filter((h) => /^free$/i.test(h.type || ''));
+      const rate = rateHtml(sh, {
+        count: live.length, per: 10000, what: 'LinkNYC kiosks',
+        cityCount: cityTotal('wifi', async () => { const [c] = await soql('s4kf-3yrf', { $select: 'count(*) as n', $where: "link_installation_status = 'Live'" }); return Number(c.n); }),
+      });
       return {
+        rate,
         pts: [
           ...hot.filter((h) => h.latitude).map((h) => ({ lat: Number(h.latitude), lon: Number(h.longitude), colour: '#7048e8', tip: `${h.name || 'Wi-Fi hotspot'} (${h.provider || ''}, ${(h.type || '').toLowerCase()})` })),
           ...live.filter((k) => k.latitude).map((k) => ({ lat: Number(k.latitude), lon: Number(k.longitude), colour: '#f76707', tip: `LinkNYC kiosk, ${k.street_address || ''}` })),
@@ -830,7 +957,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         const p = await soql('p937-wjvj', { $select: 'house_number, street_name, inspection_date, result, latitude, longitude', $where: `${where} AND result like '%Rat Activity%'`, $limit: MAX_POINTS + 1 });
         if (p.length <= MAX_POINTS) pts = p.filter((r) => r.latitude && Number(r.latitude) !== 0).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.house_number || ''} ${r.street_name || ''}: rats found ${r.inspection_date.slice(0, 10)}` }));
       }
+      const rate = rateHtml(sh, {
+        count: rats, per: 1000, what: 'inspections finding rats a year',
+        cityCount: slowTotal('rodent_rats'),
+      });
       return {
+        rate,
         pts,
         html: `<strong>${nf.format(total)}</strong> rodent inspections in the last 12 months; <strong>${nf.format(rats)}</strong> found active rat signs. ${pct(initRats, initTotal)} of first-time inspections (${nf.format(initTotal)}) failed for rats.${pts ? ' Dots are where rats were found.' : rats ? ' <span class="hint small">Make the shape smaller to see where rats were found.</span>' : ''}`,
         source: `${cite('p937-wjvj', 'Rodent Inspection')} (DOHMH)`,
@@ -847,7 +979,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         gridCol: 'location', sh,
       });
       const pts = points ? points.filter((r) => r.latitude).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.complaint_type}${r.descriptor ? `: ${r.descriptor}` : ''} (${r.created_date.slice(0, 10)})` })) : gridDots(grid, 'complaints');
+      const rate = rateHtml(sh, {
+        count: total, per: 1000, what: `311 complaints in ${days} days`,
+        cityCount: cityTotal(`311 ${since.slice(0, 13)}`, async () => { const [c] = await soql('erm2-nwe9', { $select: 'count(*) as n', $where: `created_date > '${since}'` }); return Number(c.n); }),
+      });
       return {
+        rate,
         pts,
         html: `<strong>${nf.format(total)}</strong> 311 complaints in the last ${days} days. Most common: ${counts.slice(0, 5).map(([k, v]) => `${esc(k)} (${nf.format(v)})`).join(', ') || 'none'}.${pointsNote(total, points, grid)}`,
         source: cite('erm2-nwe9', '311 Service Requests from 2020 to Present'),
@@ -866,7 +1003,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const rows = (await fetchers._schools).filter((r) => r.latitude && sh.inside(Number(r.longitude), Number(r.latitude)));
       const kind = (r) => (r.facsubgrp === 'CHARTER K-12 SCHOOLS' ? 'charter' : (r.factype || 'school').replace(/ - PUBLIC$/, '').toLowerCase());
       const top = topCounts(rows.map((r) => ({ k: kind(r) })), 'k', 5);
+      const rate = rateHtml(sh, {
+        count: rows.length, per: 10000, what: 'schools', basis: 'kids',
+        cityCount: fetchers._schools.then((all) => all.filter((r) => r.latitude).length),
+        note: ' <span class="hint small">(under 18, 2020 Census)</span>',
+      });
       return {
+        rate,
         pts: rows.map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.facname} (${kind(r)})` })),
         html: `<strong>${nf.format(rows.length)}</strong> public and charter schools: ${top.map(([k, v]) => `${nf.format(v)} ${esc(k)}`).join(', ') || 'none'}.`,
         source: `${cite('ji82-xba5', 'Facilities Database')} (NYC Planning, from the DOE's school list)`,
@@ -876,7 +1019,30 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const gj = await soql('enfh-gkve', { $select: 'signname,typecategory,acres,multipolygon', $where: `intersects(multipolygon, '${sh.wkt}')`, $limit: 3000 }, 'geojson');
       const acres = gj.features.reduce((a, f) => a + (Number(f.properties.acres) || 0), 0);
       const big = gj.features.slice().sort((a, b) => (Number(b.properties.acres) || 0) - (Number(a.properties.acres) || 0)).slice(0, 3);
+      // Park acres inside the shape, by sampling a 150 x 150 grid.
+      const parks = gj.features.filter((f) => f.geometry).map((f) => {
+        const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
+        let w = Infinity, e = -Infinity, so = Infinity, n = -Infinity;
+        for (const rings of polys) for (const [x, y] of rings[0]) { w = Math.min(w, x); e = Math.max(e, x); so = Math.min(so, y); n = Math.max(n, y); }
+        return { polys, w, e, s: so, n };
+      });
+      const G = 150, gx = (sh.e - sh.w) / G, gy = (sh.n - sh.s) / G;
+      let hits = 0;
+      for (let i = 0; i < G; i++) {
+        for (let j = 0; j < G; j++) {
+          const x = sh.w + (i + 0.5) * gx, y = sh.s + (j + 0.5) * gy;
+          if (!sh.inside(x, y)) continue;
+          if (parks.some((q) => x >= q.w && x <= q.e && y >= q.s && y <= q.n && inPolys(x, y, q.polys))) hits++;
+        }
+      }
+      const inAcres = (hits * gx * 111320 * Math.cos((sh.lat * Math.PI) / 180) * gy * 110574) / 4046.86;
+      const rate = rateHtml(sh, {
+        count: inAcres, per: 1000, what: 'acres of parkland',
+        cityCount: cityTotal('parks', async () => { const [c] = await soql('enfh-gkve', { $select: 'sum(acres) as a' }); return Number(c.a); }),
+        note: ` <span class="hint small">(${nf.format(Math.round(inAcres))} acres inside the shape)</span>`,
+      });
       return {
+        rate,
         geojson: gj,
         html: `<strong>${nf.format(gj.features.length)}</strong> parks and park properties touch the shape, ${nf.format(acres)} acres in all (whole parks, including any part outside). Largest: ${big.map((f) => esc(f.properties.signname)).join(', ') || 'none'}.`,
         source: cite('enfh-gkve', 'Parks Properties'),
@@ -896,7 +1062,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         lon: r.location.coordinates[0], lat: r.location.coordinates[1],
         tip: `${common(r.genusspecies)}${r.tpcondition ? ` (${r.tpcondition.toLowerCase()})` : ''}${r.dbh ? `, ${r.dbh} in across` : ''}`,
       }));
+      const rate = rateHtml(sh, {
+        count: total, per: 100, what: 'trees',
+        cityCount: cityTotal('trees', async () => { const [c] = await soql('hn5i-inap', { $select: 'count(*) as n', $where: "tpstructure = 'Full' AND tpcondition != 'Dead'" }); return Number(c.n); }),
+      });
       return {
+        rate,
         pts,
         html: `<strong>${nf.format(total)}</strong> living street and park trees. Most common: ${counts.slice(0, 5).map(([k, v]) => `${esc(common(k))} (${nf.format(v)})`).join(', ') || 'none'}.${pointsNote(total, points, grid)}`,
         source: cite('hn5i-inap', 'Forestry Tree Points'),
@@ -912,7 +1083,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     const line = (l, cls = '') => {
       const r = results[l.id];
       const body = !r ? 'Loading…' : r.error ? esc(r.error) : `${r.html} <span class="hint small">Source: ${r.publisher || 'NYC Open Data'}, ${r.source}.</span>`;
-      return `<p class="nyc-line ${cls}"><span class="dir-dot" style="background:${l.colour}"></span> ${body}</p>`;
+      return `${r && !r.error && r.rate && !cls ? r.rate : ''}<p class="nyc-line ${cls}"><span class="dir-dot" style="background:${l.colour}"></span> ${body}</p>`;
     };
     const earlier = recent.map((id) => LAYERS.find((l) => l.id === id))
       .filter((l) => l && !act.includes(l) && results[l.id] && !results[l.id].error && results[l.id].key === key);
@@ -961,6 +1132,12 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         if (t !== dataToken) return;
         r.key = sh.wkt;
         results[l.id] = r;
+        // The headline rate can wait on a citywide count; show the rest first.
+        if (r.rate && typeof r.rate.then === 'function') {
+          const p = r.rate;
+          r.rate = '';
+          p.then((h) => { r.rate = h; if (results[l.id] === r) render(); });
+        }
       } catch (err) {
         if (t !== dataToken) return;
         results[l.id] = { error: `Could not load: ${err.message}.` };
