@@ -20,6 +20,7 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
   let loaded = false;
   let styleName = null;
   let spikesOn = false;
+  const styleHooks = [], exitHooks = [];
 
   const button = L.control({ position: 'topleft' });
   button.onAdd = () => {
@@ -127,10 +128,12 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
     glMap.addLayer({ id: 'shape-fill', type: 'fill', source: 'shape', paint: { 'fill-color': colour(), 'fill-opacity': 0.12 } });
     glMap.addLayer({ id: 'shape-line', type: 'line', source: 'shape', paint: { 'line-color': colour(), 'line-width': 3 } });
     loaded = true;
+    for (const fn of styleHooks) fn(glMap, styleName);
     refresh();
   }
 
-  function enter() {
+  // place: optional { center: [lng, lat], zoom, pitch, bearing } to open at.
+  function enter(place) {
     if (!window.maplibregl) {
       alertBox('The 3D view could not load (MapLibre GL is unavailable in this browser).');
       return;
@@ -138,9 +141,11 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
     on = true;
     container.hidden = false;
     map.getContainer().classList.add('hidden-for-3d');
-    const c = map.getCenter();
+    if (place && place.center) map.setView([place.center[1], place.center[0]], Math.round(place.zoom + 1), { animate: false });
+    const c = place && place.center ? { lng: place.center[0], lat: place.center[1] } : map.getCenter();
     // Leaflet uses 256-pixel tiles and MapLibre 512, hence the -1.
-    const zoom = Math.max(map.getZoom() - 1, spikesOn ? 2 : MIN_3D_ZOOM);
+    const zoom = place && place.zoom ? place.zoom : Math.max(map.getZoom() - 1, spikesOn ? 2 : MIN_3D_ZOOM);
+    const pitch = place && place.pitch ? place.pitch : 60, bearing = place && place.bearing !== undefined ? place.bearing : -20;
     const wantStyle = isDark() ? 'dark' : 'light';
     if (glMap && styleName !== wantStyle) {
       // Switch styles by starting a fresh map.
@@ -156,8 +161,8 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
         style: STYLES[wantStyle],
         center: [c.lng, c.lat],
         zoom,
-        pitch: 60,
-        bearing: -20,
+        pitch,
+        bearing,
         maxPitch: 80,
         attributionControl: { compact: true },
       });
@@ -166,7 +171,7 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
       glMap.on('error', (e) => console.warn('3D view:', e && e.error && e.error.message));
     } else {
       glMap.resize();
-      glMap.jumpTo({ center: [c.lng, c.lat], zoom, pitch: Math.max(glMap.getPitch(), 45) });
+      glMap.jumpTo(place ? { center: [c.lng, c.lat], zoom, pitch, bearing } : { center: [c.lng, c.lat], zoom, pitch: Math.max(glMap.getPitch(), 45) });
       refresh();
     }
     button.getContainer().classList.add('active');
@@ -183,6 +188,7 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
     }
     map.invalidateSize();
     button.getContainer().classList.remove('active');
+    for (const fn of exitHooks) fn();
   }
 
   // ---- Population spikes -------------------------------------------------
@@ -274,5 +280,13 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
   }
 
   rail.onChange(() => refresh());
-  return { refresh, isOn: () => on, exit, glMap: () => glMap };
+  // Other modules add their own layers: fn(glMap, styleName) runs each time
+  // a map style finishes loading (and now, if one has).
+  function onStyle(fn) {
+    styleHooks.push(fn);
+    if (glMap && loaded) fn(glMap, styleName);
+  }
+  const onExit = (fn) => exitHooks.push(fn);
+  const isLoaded = () => !!glMap && loaded;
+  return { refresh, isOn: () => on, enter, exit, glMap: () => glMap, onStyle, onExit, isLoaded, container, styleName: () => styleName };
 }

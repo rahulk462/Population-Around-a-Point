@@ -6,6 +6,7 @@ import { setupStreetView } from './streetview.js';
 import { addLandmarks } from './landmarks.js';
 import { vectorBase } from './basemap.js';
 import { setupAnalysis } from './analysis-ui.js';
+import { setupBuildingsTime } from './buildings-time.js';
 import { setupHistory } from './history-ui.js';
 import { setupGame } from './game.js';
 
@@ -693,6 +694,7 @@ analysis = setupAnalysis({
 
 // Change over time, shown in Free exploration.
 const timeline = setupHistory({ map, panel: $('history-slot'), localBase: new URL('data/history/', document.baseURI).href });
+const buildingsTime = setupBuildingsTime({ view3d, section: timeline.section, dataBase: timeline.dataBase });
 
 // Play mode: Guess the population.
 function setBase(name) {
@@ -744,4 +746,4 @@ fitToShape();
 ready.catch((err) => showError(new Error(`Could not load population data: ${err.message}`)));
 
 // Expose for debugging and tests.
-window.popApp = { state, map, ready, LEVEL_LABEL, view3d };
+window.popApp = { state, map, ready, LEVEL_LABEL, view3d, buildingsTime };

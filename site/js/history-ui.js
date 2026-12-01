@@ -182,5 +182,5 @@ export function setupHistory({ map, panel, localBase }) {
   });
   map.on('moveend', () => { if (on) update(); });
 
-  return { setOn, section };
+  return { setOn, section, dataBase: findBase };
 }
