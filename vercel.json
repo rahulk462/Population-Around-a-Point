@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "outputDirectory": "site",
+  "rewrites": [
+    {
+      "source": "/data/:path*",
+      "destination": "https://rahulk462.github.io/Population-Around-a-Point/data/:path*"
+    }
+  ]
+}

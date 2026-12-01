@@ -196,6 +196,26 @@ is near its 1 GB limit). It runs every Monday; to run it by hand, open
 (for example `london paris`), or run
 `gh workflow run transit-data.yml -f cities="london paris"`.
 
+## Deploying to Vercel
+
+`vercel.json` serves the app in `site/` from Vercel with no build step.  The
+data tiles stay where they are: `/data/...` is rewritten to the GitHub Pages
+copy, which the Pages workflow keeps building, and the transit, history and
+buildings data still load from their branches.  So GitHub Pages must keep
+running for the Vercel site to have data.
+
+Why the tiles are not on Vercel: a Hobby (free) deployment can upload at most
+100 MB of files and builds stop after 45 minutes, and the tiles are close to
+1 GB and take an hour or more to build.
+
+To set it up: sign in at vercel.com with GitHub, choose Add New > Project,
+import this repository, leave every setting as it is and press Deploy.  Every
+push to main then redeploys, and every pull request gets a preview link.
+
+When the data outgrows GitHub Pages, move `site/data` to a Cloudflare R2
+bucket (10 GB free, no charge for downloads, then $0.015 per GB a month) and
+point the rewrite in `vercel.json` at the bucket's public URL.
+
 ## Tests
 
 ```sh
