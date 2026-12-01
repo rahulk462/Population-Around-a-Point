@@ -1,0 +1,969 @@
+{
+"cities": [
+{
+"slug": "new-york",
+"name": "New York",
+"bbox": [
+40.1205,
+-74.781,
+41.3795,
+-73.119
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:09:17Z"
+},
+{
+"slug": "washington",
+"name": "Washington, DC",
+"bbox": [
+38.4503,
+-77.6078,
+39.3497,
+-76.4522
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:09:47Z"
+},
+{
+"slug": "philadelphia",
+"name": "Philadelphia",
+"bbox": [
+39.5453,
+-75.6879,
+40.3547,
+-74.6321
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:10:09Z"
+},
+{
+"slug": "chicago",
+"name": "Chicago",
+"bbox": [
+41.3854,
+-88.3643,
+42.3746,
+-87.0357
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:11:05Z"
+},
+{
+"slug": "toronto",
+"name": "Toronto",
+"bbox": [
+43.2503,
+-80.022,
+44.1497,
+-78.778
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:11:50Z"
+},
+{
+"slug": "montreal",
+"name": "Montreal",
+"bbox": [
+45.1952,
+-74.0492,
+45.8248,
+-73.1508
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:12:33Z"
+},
+{
+"slug": "san-francisco",
+"name": "San Francisco Bay Area",
+"bbox": [
+37.1604,
+-122.932,
+38.2396,
+-121.568
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:12:51Z"
+},
+{
+"slug": "los-angeles",
+"name": "Los Angeles",
+"bbox": [
+33.5104,
+-118.9012,
+34.5896,
+-117.5988
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:14:35Z"
+},
+{
+"slug": "seattle",
+"name": "Seattle",
+"bbox": [
+47.2403,
+-122.8535,
+47.9597,
+-121.7865
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:15:08Z"
+},
+{
+"slug": "miami",
+"name": "Miami",
+"bbox": [
+25.4453,
+-80.6997,
+26.2547,
+-79.8003
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"metro"
+],
+"built": "2026-12-01T08:15:19Z"
+},
+{
+"slug": "mexico-city",
+"name": "Mexico City",
+"bbox": [
+19.1052,
+-99.4638,
+19.7348,
+-98.7962
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:15:29Z"
+},
+{
+"slug": "rio",
+"name": "Rio de Janeiro",
+"bbox": [
+-23.2597,
+-43.6905,
+-22.5403,
+-42.9095
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:15:46Z"
+},
+{
+"slug": "buenos-aires",
+"name": "Buenos Aires",
+"bbox": [
+-34.9697,
+-58.8871,
+-34.2503,
+-58.0129
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:16:03Z"
+},
+{
+"slug": "santiago",
+"name": "Santiago",
+"bbox": [
+-33.6748,
+-70.9195,
+-33.2252,
+-70.3805
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"metro"
+],
+"built": "2026-12-01T08:16:23Z"
+},
+{
+"slug": "london",
+"name": "London",
+"bbox": [
+50.9704,
+-0.987,
+52.0496,
+0.747
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:17:44Z"
+},
+{
+"slug": "paris",
+"name": "Paris",
+"bbox": [
+48.3654,
+1.5982,
+49.3546,
+3.1018
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:19:25Z"
+},
+{
+"slug": "berlin",
+"name": "Berlin",
+"bbox": [
+52.1153,
+12.7349,
+52.9247,
+14.0651
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:20:30Z"
+},
+{
+"slug": "munich",
+"name": "Munich",
+"bbox": [
+47.8252,
+11.0983,
+48.4548,
+12.0417
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:21:17Z"
+},
+{
+"slug": "hamburg",
+"name": "Hamburg",
+"bbox": [
+53.2352,
+9.4702,
+53.8648,
+10.5298
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:22:00Z"
+},
+{
+"slug": "amsterdam",
+"name": "Amsterdam",
+"bbox": [
+52.1002,
+4.4581,
+52.6398,
+5.3419
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:22:58Z"
+},
+{
+"slug": "madrid",
+"name": "Madrid",
+"bbox": [
+40.0603,
+-4.1725,
+40.7797,
+-3.2275
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:23:30Z"
+},
+{
+"slug": "barcelona",
+"name": "Barcelona",
+"bbox": [
+41.0752,
+1.7504,
+41.7048,
+2.5896
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:24:00Z"
+},
+{
+"slug": "lisbon",
+"name": "Lisbon",
+"bbox": [
+38.4502,
+-9.4858,
+38.9898,
+-8.7942
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:24:30Z"
+},
+{
+"slug": "rome",
+"name": "Rome",
+"bbox": [
+41.6302,
+12.1375,
+42.1698,
+12.8625
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:14:02Z"
+},
+{
+"slug": "vienna",
+"name": "Vienna",
+"bbox": [
+47.9402,
+15.9651,
+48.4798,
+16.7749
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:48:38Z"
+},
+{
+"slug": "budapest",
+"name": "Budapest",
+"bbox": [
+47.2752,
+18.7172,
+47.7248,
+19.3828
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:49:04Z"
+},
+{
+"slug": "warsaw",
+"name": "Warsaw",
+"bbox": [
+51.9602,
+20.5695,
+52.4998,
+21.4505
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:49:57Z"
+},
+{
+"slug": "stockholm",
+"name": "Stockholm",
+"bbox": [
+59.0152,
+17.4429,
+59.6448,
+18.6771
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:50:22Z"
+},
+{
+"slug": "copenhagen",
+"name": "Copenhagen",
+"bbox": [
+55.4102,
+12.0915,
+55.9498,
+13.0485
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:50:43Z"
+},
+{
+"slug": "istanbul",
+"name": "Istanbul",
+"bbox": [
+40.6253,
+28.4435,
+41.4347,
+29.5165
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:51:07Z"
+},
+{
+"slug": "moscow",
+"name": "Moscow",
+"bbox": [
+55.3453,
+36.9009,
+56.1547,
+38.3391
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:51:37Z"
+},
+{
+"slug": "cairo",
+"name": "Cairo",
+"bbox": [
+29.7802,
+30.9383,
+30.3198,
+31.5617
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"metro"
+],
+"built": "2026-12-01T08:51:47Z"
+},
+{
+"slug": "delhi",
+"name": "Delhi",
+"bbox": [
+28.2053,
+76.749,
+29.0147,
+77.671
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"metro"
+],
+"built": "2026-12-01T08:52:05Z"
+},
+{
+"slug": "mumbai",
+"name": "Mumbai",
+"bbox": [
+18.6753,
+72.4518,
+19.4847,
+73.3082
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"metro"
+],
+"built": "2026-12-01T08:52:18Z"
+},
+{
+"slug": "bangkok",
+"name": "Bangkok",
+"bbox": [
+13.4352,
+100.226,
+14.0648,
+100.874
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:52:42Z"
+},
+{
+"slug": "singapore",
+"name": "Singapore",
+"bbox": [
+1.1252,
+103.5951,
+1.5748,
+104.0449
+],
+"modes": [
+"bike",
+"bus",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:52:58Z"
+},
+{
+"slug": "hong-kong",
+"name": "Hong Kong",
+"bbox": [
+22.0802,
+113.8583,
+22.6198,
+114.4417
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:42:54Z"
+},
+{
+"slug": "taipei",
+"name": "Taipei",
+"bbox": [
+24.7802,
+121.2322,
+25.3198,
+121.8278
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:25:59Z"
+},
+{
+"slug": "shanghai",
+"name": "Shanghai",
+"bbox": [
+30.7803,
+120.9441,
+31.6797,
+121.9959
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:27:04Z"
+},
+{
+"slug": "beijing",
+"name": "Beijing",
+"bbox": [
+39.4603,
+115.8138,
+40.3597,
+116.9862
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T09:43:47Z"
+},
+{
+"slug": "guangzhou",
+"name": "Guangzhou and Shenzhen",
+"bbox": [
+22.7153,
+112.86,
+23.5247,
+113.74
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:38:48Z"
+},
+{
+"slug": "seoul",
+"name": "Seoul",
+"bbox": [
+37.1003,
+126.4128,
+37.9997,
+127.5472
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:39:06Z"
+},
+{
+"slug": "tokyo",
+"name": "Tokyo",
+"bbox": [
+35.1404,
+139.0857,
+36.2196,
+140.4143
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:39:42Z"
+},
+{
+"slug": "sydney",
+"name": "Sydney",
+"bbox": [
+-34.3197,
+150.5584,
+-33.4203,
+151.6416
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T10:40:20Z"
+},
+{
+"slug": "melbourne",
+"name": "Melbourne",
+"bbox": [
+-38.2147,
+144.4478,
+-37.4053,
+145.4722
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light"
+],
+"built": "2026-12-01T10:40:49Z"
+},
+{
+"slug": "boston",
+"name": "Boston",
+"bbox": [
+41.9103,
+-71.6685,
+42.8097,
+-70.4515
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T04:47:34Z"
+},
+{
+"slug": "atlanta",
+"name": "Atlanta",
+"bbox": [
+33.4802,
+-84.7145,
+34.0198,
+-84.0655
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T05:03:47Z"
+},
+{
+"slug": "sao-paulo",
+"name": "S\u00e3o Paulo",
+"bbox": [
+-23.9647,
+-47.0715,
+-23.1553,
+-46.1885
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T06:22:48Z"
+},
+{
+"slug": "brussels",
+"name": "Brussels",
+"bbox": [
+50.6252,
+3.9939,
+51.0748,
+4.7061
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T06:35:15Z"
+},
+{
+"slug": "milan",
+"name": "Milan",
+"bbox": [
+45.1452,
+8.7412,
+45.7748,
+9.6388
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T06:54:15Z"
+},
+{
+"slug": "prague",
+"name": "Prague",
+"bbox": [
+49.8552,
+14.0796,
+50.3048,
+14.7804
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T07:34:20Z"
+},
+{
+"slug": "athens",
+"name": "Athens",
+"bbox": [
+37.7552,
+23.4448,
+38.2048,
+24.0152
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T07:48:18Z"
+},
+{
+"slug": "dubai",
+"name": "Dubai",
+"bbox": [
+24.8352,
+54.9023,
+25.4648,
+55.5977
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T07:57:11Z"
+},
+{
+"slug": "osaka",
+"name": "Osaka",
+"bbox": [
+34.2853,
+135.0078,
+35.0947,
+135.9922
+],
+"modes": [
+"bike",
+"bus",
+"heavy",
+"light",
+"metro"
+],
+"built": "2026-12-01T08:07:56Z"
+}
+]
+}
