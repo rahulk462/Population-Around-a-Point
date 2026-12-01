@@ -781,4 +781,4 @@ fitToShape();
 ready.catch((err) => showError(new Error(`Could not load population data: ${err.message}`)));
 
 // Expose for debugging and tests.
-window.popApp = { state, map, ready, LEVEL_LABEL, view3d, buildingsTime };
+window.popApp = { state, map, ready, LEVEL_LABEL, view3d, buildingsTime, setRadius };

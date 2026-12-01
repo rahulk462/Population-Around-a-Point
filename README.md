@@ -73,10 +73,16 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
 - **NYC mode**: everything above, opened on Manhattan, plus New York's own
   boundaries (community districts, council districts, 2020 NTAs, school
   districts, elementary school zones; click one for its population) and NYC
-  Open Data inside the circle or shape: recent 311 complaints, public schools,
-  parks and 2015 street trees, each cited. Boundaries are simplified copies in
-  `site/nyc/` (refresh with `python -m popradius.fetch_nyc_boundaries`); the
-  rest is read live from data.cityofnewyork.us.
+  Open Data inside the circle or shape: recent 311 complaints, public and
+  charter schools (Facilities Database), parks and living trees (Forestry Tree
+  Points), each cited. 311 and trees are counted by NYC Open Data itself
+  (`within_polygon` with `count(*)` grouped by type), and points are only
+  downloaded when the shape is small. Every estimate is shown next to the 2020
+  Census count, summed from block populations in `site/nyc/census2020.json`
+  (refresh with `python -m popradius.fetch_nyc_census`). Boundaries are
+  simplified copies in `site/nyc/` (refresh with
+  `python -m popradius.fetch_nyc_boundaries`); the rest is read live from
+  data.cityofnewyork.us.
 - **Directions**: a route by car, bike or on foot (Valhalla, from
   OpenStreetMap) with turn-by-turn steps, and restaurants, toilets, gas
   stations and more along it (read from OpenFreeMap's map tiles), toggled by
