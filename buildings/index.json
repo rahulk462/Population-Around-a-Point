@@ -1,0 +1,67 @@
+{
+ "cities": {
+  "nyc": {
+   "name": "New York City",
+   "center": [
+    -73.9857,
+    40.7484
+   ],
+   "zoom": 14.2,
+   "bounds": [
+    -74.255497,
+    40.498438,
+    -73.700064,
+    40.915058
+   ],
+   "source": "NYC Open Data, Building Footprints (construction year and roof height)",
+   "note": "Construction years before about 1930 are often estimates.",
+   "count": 1082928,
+   "unknown": 10059,
+   "minYear": 1652,
+   "maxYear": 2026,
+   "playFrom": 1884
+  },
+  "chicago": {
+   "name": "Chicago",
+   "center": [
+    -87.6298,
+    41.8818
+   ],
+   "zoom": 14.4,
+   "bounds": [
+    -87.939814,
+    41.644595,
+    -87.524208,
+    42.023
+   ],
+   "source": "City of Chicago Data Portal, Building Footprints (year built and storeys)",
+   "note": "Chicago's data stops at 2015, and about 45% of buildings have no year.",
+   "count": 820459,
+   "unknown": 373908,
+   "minYear": 1852,
+   "maxYear": 2015,
+   "playFrom": 1879
+  },
+  "amsterdam": {
+   "name": "Amsterdam",
+   "center": [
+    4.8936,
+    52.3728
+   ],
+   "zoom": 15.0,
+   "bounds": [
+    4.725955,
+    52.2697,
+    5.101626,
+    52.437878
+   ],
+   "source": "3DBAG (TU Delft) from the Dutch building register BAG (bouwjaar and measured roof height)",
+   "note": "Years are as registered in the BAG; very old buildings often carry a rounded year.",
+   "count": 307657,
+   "unknown": 727,
+   "minYear": 1285,
+   "maxYear": 2025,
+   "playFrom": 1735
+  }
+ }
+}
