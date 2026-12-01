@@ -319,7 +319,8 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     <div class="nyc-picked" id="nyc-picked" hidden></div>
     <h3 id="nyc-data-title">NYC Open Data in your circle or shape</h3>
     <div class="nyc-layers">
-      ${[...new Set(LAYERS.map((l) => l.group))].map((g) => `<div class="nyc-group">${esc(g)}</div>${LAYERS.filter((l) => l.group === g).map((l) => `<label><input type="checkbox" data-layer="${l.id}"> <span class="dir-dot" style="background:${l.colour}"></span>${esc(l.label)}</label>`).join('')}`).join('')}
+      <label><input type="radio" name="nyc-layer" value="" checked> None</label>
+      ${[...new Set(LAYERS.map((l) => l.group))].map((g) => `<div class="nyc-group">${esc(g)}</div>${LAYERS.filter((l) => l.group === g).map((l) => `<label><input type="radio" name="nyc-layer" data-layer="${l.id}" value="${l.id}"> <span class="dir-dot" style="background:${l.colour}"></span>${esc(l.label)}</label>`).join('')}`).join('')}
     </div>
     <div class="nyc-out" id="nyc-out"></div>`;
   panel.append(section);
@@ -434,7 +435,11 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   // ---- Open Data in the shape ---------------------------------------------
   const groups = Object.fromEntries(LAYERS.map((l) => [l.id, L.layerGroup()]));
   const results = {};
+  // One layer at a time on the map; the last few answers for the same shape
+  // stay listed underneath as text.
   const active = () => LAYERS.filter((l) => section.querySelector(`input[data-layer="${l.id}"]`).checked);
+  let recent = [];
+  const RECENT = 4;
   let dataToken = 0, timer = null;
 
   // The shape as a ring, plus the circle around it (centre and radius in m).
@@ -811,12 +816,17 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   function render() {
     const out = $('nyc-out');
     const act = active();
-    if (!act.length) { out.innerHTML = ''; return; }
-    out.innerHTML = act.map((l) => {
+    const sh = shapeInfo();
+    const key = sh && sh.wkt;
+    const line = (l, cls = '') => {
       const r = results[l.id];
       const body = !r ? 'Loading…' : r.error ? esc(r.error) : `${r.html} <span class="hint small">Source: ${r.publisher || 'NYC Open Data'}, ${r.source}.</span>`;
-      return `<p class="nyc-line"><span class="dir-dot" style="background:${l.colour}"></span> ${body}</p>`;
-    }).join('');
+      return `<p class="nyc-line ${cls}"><span class="dir-dot" style="background:${l.colour}"></span> ${body}</p>`;
+    };
+    const earlier = recent.map((id) => LAYERS.find((l) => l.id === id))
+      .filter((l) => l && !act.includes(l) && results[l.id] && !results[l.id].error && results[l.id].key === key);
+    out.innerHTML = act.map((l) => line(l)).join('')
+      + (earlier.length ? `<div class="nyc-earlier"><div class="nyc-group">Earlier answers for this shape</div>${earlier.map((l) => line(l, 'nyc-old')).join('')}</div>` : '');
   }
 
   function draw(l) {
@@ -847,8 +857,9 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     if (!sh) { $('nyc-out').innerHTML = active().length ? '<p class="hint small">Draw a circle or shape first.</p>' : ''; return; }
     if (sh.r > 15000) { $('nyc-out').innerHTML = active().length ? '<p class="hint small">Make the circle or shape smaller (up to about 15 km across from its centre) to load NYC Open Data.</p>' : ''; return; }
     // Keep what is already loaded for this same shape; fetch the rest.
-    const todo = active().filter((l) => !results[l.id] || results[l.id].key !== sh.wkt || results[l.id].error);
+    const todo = active().filter((l) => !results[l.id] || results[l.id].key !== sh.wkt || results[l.id].error || l.id === 'citibike'); // Citi Bike is live
     for (const l of todo) delete results[l.id];
+    for (const l of active()) if (!todo.includes(l)) { groups[l.id].addTo(map); draw(l); }
     render();
     await Promise.all(todo.map(async (l) => {
       try {
@@ -865,7 +876,15 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       render();
     }));
   }
-  for (const box of section.querySelectorAll('input[data-layer]')) box.addEventListener('change', refreshData);
+  let lastLayer = null;
+  for (const box of section.querySelectorAll('input[name="nyc-layer"]')) {
+    box.addEventListener('change', () => {
+      if (lastLayer) recent = [lastLayer, ...recent.filter((id) => id !== lastLayer)].slice(0, RECENT);
+      lastLayer = box.value || null;
+      recent = recent.filter((id) => id !== lastLayer);
+      refreshData();
+    });
+  }
 
   // ---- Estimate vs 2020 Census for the circle or shape ----------------------
   let compareToken = 0, compareTimer = null;

@@ -372,5 +372,7 @@ body.nyc .nyc-panel, body.nyc .history { display: block; }
 .nyc-layers label { display: flex; align-items: center; gap: 6px; }
 .nyc-group { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 8px 0 0; }
 .nyc-group:first-child { margin-top: 0; }
+.nyc-earlier { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 6px; }
+.nyc-old { opacity: 0.75; font-size: 13px; }
 .nyc-flood { image-rendering: pixelated; }
 .nyc-line { font-size: 13.5px; margin: 8px 0; line-height: 1.4; }
