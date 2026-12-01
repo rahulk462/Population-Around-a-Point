@@ -112,6 +112,17 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
       },
     }, glMap.getLayer('3d-landmark-badge') ? '3d-landmark-badge' : undefined);
     glMap.on('moveend', () => scheduleSpikes());
+    glMap.on('click', 'spikes', (ev) => {
+      const f = ev.features && ev.features[0];
+      if (!f) return;
+      const { d, p } = f.properties;
+      new window.maplibregl.Popup({ closeButton: false })
+        .setLngLat(ev.lngLat)
+        .setHTML(`<strong>${Number(d).toLocaleString('en')}</strong> people per km² (${Math.round(d * 2.589988).toLocaleString('en')} per sq mi)<br>${Number(p).toLocaleString('en')} people in this cell`)
+        .addTo(glMap);
+    });
+    glMap.on('mouseenter', 'spikes', () => { glMap.getCanvas().style.cursor = 'pointer'; });
+    glMap.on('mouseleave', 'spikes', () => { glMap.getCanvas().style.cursor = ''; });
     addLandmarkModels(glMap, '3d-landmark-badge').catch((e) => console.warn('3D landmark models:', e.message));
     glMap.addLayer({ id: 'shape-fill', type: 'fill', source: 'shape', paint: { 'fill-color': colour(), 'fill-opacity': 0.12 } });
     glMap.addLayer({ id: 'shape-line', type: 'line', source: 'shape', paint: { 'line-color': colour(), 'line-width': 3 } });
@@ -186,9 +197,16 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
     if (!spikesOn || !on) return;
     const token = ++spikeToken;
     const b = glMap.getBounds();
-    const s = Math.max(b.getSouth(), -85), n = Math.min(b.getNorth(), 85);
+    let s = Math.max(b.getSouth(), -85), n = Math.min(b.getNorth(), 85);
     let w = b.getWest(), e = b.getEast();
     if (e - w > 360) { w = -180; e = 180; }
+    // A tilted view reaches the horizon, so keep to a box around the centre
+    // (wider when zoomed out); that lets close views use the 100 m grid.
+    const c = glMap.getCenter();
+    const halfKm = (40000 / 2 ** glMap.getZoom()) * 1.6;
+    const dLat = halfKm / 111.195, dLon = dLat / Math.max(Math.cos((c.lat * Math.PI) / 180), 0.05);
+    s = Math.max(s, c.lat - dLat); n = Math.min(n, c.lat + dLat);
+    w = Math.max(w, c.lng - dLon); e = Math.min(e, c.lng + dLon);
     const ring = [[w, s], [e, s], [e, n], [w, n]];
     let cells;
     try { cells = await getCells(ring, 40000); } catch (err) { console.warn('spikes:', err.message); return; }
@@ -200,10 +218,10 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
       if (d > max) max = d;
       return d;
     });
-    // The tallest column is a fifth of the view's width, so spikes
-    // read well at every zoom; colour follows density on a log scale.
-    const viewKm = Math.max((e - w) * 111.195 * Math.cos(((s + n) / 2) * Math.PI / 180), (n - s) * 111.195);
-    const top = viewKm * 1000 * 0.2, lmax = Math.log10(Math.max(max, 10));
+    // Fixed scale, the same at every zoom: 1 m of height per 200 people per
+    // km², so 100,000 per km² stands 500 m tall.  Colour is density on a log
+    // scale from 20 to 100,000 per km².
+    const lo = Math.log10(20), span = Math.log10(100000) - lo;
     const hx = (cells.dx / 2) * 0.82, hy = (cells.dy / 2) * 0.82;
     const features = [];
     for (let i = 0; i < dens.length; i++) {
@@ -212,12 +230,12 @@ export function setup3D({ map, container, getShape, rail, colour, landmarksOn, i
       const x = cells.lon[i], y = cells.lat[i];
       features.push({
         type: 'Feature',
-        properties: { h: (d / max) * top, t: Math.max(0, Math.log10(d) / lmax) },
+        properties: { h: d / 200, t: Math.min(1, Math.max(0, (Math.log10(d) - lo) / span)), d: Math.round(d), p: Math.round(cells.pop[i]) },
         geometry: { type: 'Polygon', coordinates: [[[x - hx, y - hy], [x + hx, y - hy], [x + hx, y + hy], [x - hx, y + hy], [x - hx, y - hy]]] },
       });
     }
     glMap.getSource('spikes').setData({ type: 'FeatureCollection', features });
-    hint.textContent = `Population spikes: ${cells.resolution} cells, height and colour by people per km² of land (tallest ${Math.round(max).toLocaleString('en')}).`;
+    hint.textContent = `Population spikes on ${cells.resolution} cells. Height: 500 m per 100,000 people per km² of land, the same at every zoom. Densest here: ${Math.round(max).toLocaleString('en')} per km². Click a column for its numbers.`;
   }
   const spikesButton = document.createElement('button');
   spikesButton.type = 'button';
