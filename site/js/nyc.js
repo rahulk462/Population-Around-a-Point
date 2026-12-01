@@ -29,8 +29,24 @@ const BOUNDARIES = {
   council: { label: 'City Council districts', id: '872g-cjhh', source: 'City Council Districts', name: (p) => `Council District ${Number(p.coundist)}` },
   nta: { label: 'Neighborhoods (2020 NTAs)', id: '9nt8-h7nd', source: '2020 Neighborhood Tabulation Areas', name: (p) => `${p.ntaname} (${p.boroname})` },
   schooldist: { label: 'School districts', id: '8ugf-3d8u', source: 'School Districts', name: (p) => `School District ${Number(p.schooldist)}` },
+  ntacmp: {
+    label: 'Neighborhoods: satellite estimate vs 2020 Census', id: '9nt8-h7nd', file: 'nta', source: '2020 Neighborhood Tabulation Areas',
+    name: (p) => `${p.ntaname} (${p.boroname})`, compare: true,
+  },
   eszone: { label: 'Elementary school zones', id: 'cmjf-yawu', source: 'School Zones 2024-2025 (Elementary School)', name: (p) => `Zone of ${p.label || p.dbn} (District ${Number(p.schooldist)})` },
 };
+
+// Satellite minus Census, as a share of the Census count: blue where the
+// satellite estimate is too low, red where too high.
+function diffColour(pctDiff) {
+  if (pctDiff == null) return '#adb5bd';
+  const t = Math.max(-1, Math.min(1, pctDiff / 30));
+  const blue = [33, 102, 172], red = [178, 24, 43], mid = [247, 247, 247];
+  const [a, b] = t < 0 ? [mid, blue] : [mid, red];
+  const k = Math.abs(t);
+  return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(',')})`;
+}
+const COMPARE_LEGEND = `<span class="nyc-legend"><span style="background:${diffColour(-30)}"></span>30% too low <span style="background:${diffColour(-10)}"></span> <span style="background:${diffColour(0)}"></span>right <span style="background:${diffColour(10)}"></span> <span style="background:${diffColour(30)}"></span>30% too high <span style="background:#adb5bd"></span>parks, airports and other places with under 1,000 residents</span>`;
 
 const LAYERS = [
   { id: 'collisions', group: 'Streets and transit', label: 'Motor vehicle collisions (last 12 months)', colour: '#c92a2a' },
@@ -397,6 +413,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
 
   // ---- Boundaries ---------------------------------------------------------
   const boundaryCache = new Map();
+  let compareP = null;
   let boundaryLayer = null, picked = null, pickToken = 0;
   // The clicked area, which stands in for the circle or shape.
   let area = null, areaLayer = null;
@@ -422,23 +439,43 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       if (!boundaryCache.has(kind)) {
         // Simplified copies kept with the site (fast, and they work on weak
         // Wi-Fi); fall back to NYC Open Data itself.
-        const p = fetch(`nyc/${kind}.json`).then((r) => (r.ok ? r.json() : soql(b.id, { $limit: 5000 }, 'geojson')));
+        const p = fetch(`nyc/${b.file || kind}.json`).then((r) => (r.ok ? r.json() : soql(b.id, { $limit: 5000 }, 'geojson')));
         p.catch(() => boundaryCache.delete(kind));
         boundaryCache.set(kind, p);
       }
       const gj = await boundaryCache.get(kind);
+      let cmp = null;
+      if (b.compare) {
+        if (!compareP) { compareP = fetch('nyc/nta_compare.json').then((r) => r.json()); compareP.catch(() => { compareP = null; }); }
+        cmp = await compareP;
+      }
       if ($('nyc-boundary').value !== kind || !on) return;
+      const info = (f) => cmp && cmp[f.properties.nta2020];
+      const base = (f) => {
+        if (!cmp) return { color: '#7048e8', weight: 1.5, fillColor: '#7048e8', fillOpacity: 0.06 };
+        const c = info(f);
+        return { color: '#495057', weight: 0.6, fillColor: diffColour(c && c.c >= 1000 ? c.p : null), fillOpacity: 0.75 };
+      };
+      const tip = (f) => {
+        const c = info(f);
+        if (!c) return esc(b.name(f.properties));
+        const d = c.g - c.c;
+        return `<strong>${esc(b.name(f.properties))}</strong><br>2020 Census: ${nf.format(c.c)}<br>Satellite estimate (2025): ${nf.format(c.g)}<br>${c.c >= 1000 ? `${d >= 0 ? '+' : ''}${c.p}% (${d >= 0 ? '+' : ''}${nf.format(d)} people)` : `${nf.format(d)} more people than the Census found: almost no one lives here`}`;
+      };
       boundaryLayer = L.geoJSON(gj, {
-        style: { color: '#7048e8', weight: 1.5, fillColor: '#7048e8', fillOpacity: 0.06 },
+        style: base,
         bubblingMouseEvents: false,
         onEachFeature: (f, layer) => {
-          layer.bindTooltip(esc(b.name(f.properties)), { sticky: true });
-          layer.on('mouseover', () => layer !== picked && layer.setStyle({ fillOpacity: 0.18 }));
-          layer.on('mouseout', () => layer !== picked && layer.setStyle({ fillOpacity: 0.06 }));
+          layer._nycBase = base(f);
+          layer.bindTooltip(tip(f), { sticky: true });
+          layer.on('mouseover', () => layer !== picked && layer.setStyle({ weight: 2.5 }));
+          layer.on('mouseout', () => layer !== picked && layer.setStyle(layer._nycBase));
           layer.on('click', () => pick(kind, f, layer));
         },
       }).addTo(map);
-      $('nyc-boundary-hint').innerHTML = `Click an area to use it instead of your circle or shape: the population and the NYC Open Data below are then for that area. Set Show to None to get the circle back. ${gj.features.length} areas. Source: NYC Open Data, ${cite(b.id, b.source)}.`;
+      $('nyc-boundary-hint').innerHTML = b.compare
+        ? `Where the satellite estimate (GHS-POP 2025) misses the 2020 Census count. ${COMPARE_LEGEND} Click a neighborhood to use it instead of your circle. ${gj.features.length} areas. Data: <a href="https://github.com/rahulk462/Population-Around-a-Point/tree/main/derived" target="_blank" rel="noopener">CSV and GeoJSON on GitHub</a>.`
+        : `Click an area to use it instead of your circle or shape: the population and the NYC Open Data below are then for that area. Set Show to None to get the circle back. ${gj.features.length} areas. Source: NYC Open Data, ${cite(b.id, b.source)}.`;
     } catch (err) {
       $('nyc-boundary-hint').textContent = `Could not load the boundaries: ${err.message}.`;
     }
@@ -446,9 +483,9 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
 
   async function pick(kind, f, layer) {
     const b = BOUNDARIES[kind];
-    if (picked && boundaryLayer && boundaryLayer.hasLayer(picked)) picked.setStyle({ weight: 1.5, fillOpacity: 0.06, color: '#7048e8' });
+    if (picked && boundaryLayer && boundaryLayer.hasLayer(picked)) picked.setStyle(picked._nycBase || { weight: 1.5, fillOpacity: 0.06, color: '#7048e8' });
     picked = layer;
-    layer.setStyle({ weight: 3, fillOpacity: 0.25, color: '#5f3dc4' });
+    layer.setStyle(b.compare ? { weight: 3, color: '#212529' } : { weight: 3, fillOpacity: 0.25, color: '#5f3dc4' });
     const t = ++pickToken;
     const box = $('nyc-picked');
     box.hidden = false;

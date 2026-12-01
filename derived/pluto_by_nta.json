@@ -1,0 +1,1822 @@
+{
+"MN0191": {
+"units": 0,
+"bldgarea": 4850812,
+"resarea": 0,
+"lots": 10,
+"units_since_2010": 0
+},
+"MN0301": {
+"units": 17750,
+"bldgarea": 22173465,
+"resarea": 13354048,
+"lots": 1031,
+"units_since_2010": 1234
+},
+"MN0302": {
+"units": 25685,
+"bldgarea": 30706080,
+"resarea": 21953281,
+"lots": 931,
+"units_since_2010": 2967
+},
+"MN0101": {
+"units": 36048,
+"bldgarea": 127114238,
+"resarea": 34876616,
+"lots": 579,
+"units_since_2010": 2717
+},
+"MN0303": {
+"units": 40171,
+"bldgarea": 39039543,
+"resarea": 29308711,
+"lots": 2294,
+"units_since_2010": 2001
+},
+"MN0102": {
+"units": 12251,
+"bldgarea": 58908424,
+"resarea": 20420672,
+"lots": 874,
+"units_since_2010": 820
+},
+"MN0201": {
+"units": 15319,
+"bldgarea": 43893312,
+"resarea": 16223772,
+"lots": 1584,
+"units_since_2010": 1363
+},
+"MN0601": {
+"units": 11255,
+"bldgarea": 12276891,
+"resarea": 11488898,
+"lots": 12,
+"units_since_2010": 0
+},
+"MN0602": {
+"units": 18918,
+"bldgarea": 29644964,
+"resarea": 16173715,
+"lots": 771,
+"units_since_2010": 1015
+},
+"MN0501": {
+"units": 21028,
+"bldgarea": 93083937,
+"resarea": 21948171,
+"lots": 1250,
+"units_since_2010": 4127
+},
+"MN0202": {
+"units": 21489,
+"bldgarea": 39228372,
+"resarea": 19221045,
+"lots": 1086,
+"units_since_2010": 412
+},
+"MN0603": {
+"units": 42865,
+"bldgarea": 70807773,
+"resarea": 35454052,
+"lots": 1174,
+"units_since_2010": 3287
+},
+"MN0203": {
+"units": 24531,
+"bldgarea": 32214884,
+"resarea": 21979836,
+"lots": 2029,
+"units_since_2010": 791
+},
+"MN0401": {
+"units": 46254,
+"bldgarea": 116018708,
+"resarea": 44433008,
+"lots": 1951,
+"units_since_2010": 10054
+},
+"MN0502": {
+"units": 21762,
+"bldgarea": 232611067,
+"resarea": 23239083,
+"lots": 1436,
+"units_since_2010": 2447
+},
+"MN0661": {
+"units": 0,
+"bldgarea": 2400000,
+"resarea": 0,
+"lots": 2,
+"units_since_2010": 0
+},
+"MN0604": {
+"units": 34209,
+"bldgarea": 92194717,
+"resarea": 35880316,
+"lots": 1084,
+"units_since_2010": 2144
+},
+"MN0801": {
+"units": 60305,
+"bldgarea": 73356626,
+"resarea": 50566734,
+"lots": 1362,
+"units_since_2010": 2085
+},
+"MN0802": {
+"units": 40016,
+"bldgarea": 90329641,
+"resarea": 69246009,
+"lots": 2589,
+"units_since_2010": 762
+},
+"MN0402": {
+"units": 40966,
+"bldgarea": 62227251,
+"resarea": 31438898,
+"lots": 1443,
+"units_since_2010": 7008
+},
+"MN0803": {
+"units": 50974,
+"bldgarea": 52841915,
+"resarea": 45289031,
+"lots": 1514,
+"units_since_2010": 1812
+},
+"MN0701": {
+"units": 45373,
+"bldgarea": 66584303,
+"resarea": 48218635,
+"lots": 937,
+"units_since_2010": 3764
+},
+"MN1101": {
+"units": 28466,
+"bldgarea": 37849893,
+"resarea": 25250871,
+"lots": 995,
+"units_since_2010": 2869
+},
+"MN0702": {
+"units": 57297,
+"bldgarea": 77585752,
+"resarea": 64978986,
+"lots": 2599,
+"units_since_2010": 935
+},
+"MN1102": {
+"units": 31471,
+"bldgarea": 37336016,
+"resarea": 25473619,
+"lots": 2056,
+"units_since_2010": 3286
+},
+"MN0703": {
+"units": 26994,
+"bldgarea": 30474865,
+"resarea": 25600109,
+"lots": 892,
+"units_since_2010": 380
+},
+"MN1001": {
+"units": 22660,
+"bldgarea": 29779475,
+"resarea": 21939677,
+"lots": 1919,
+"units_since_2010": 2260
+},
+"MN0901": {
+"units": 16970,
+"bldgarea": 29653660,
+"resarea": 16514373,
+"lots": 440,
+"units_since_2010": 1036
+},
+"MN1002": {
+"units": 39239,
+"bldgarea": 44722875,
+"resarea": 34426437,
+"lots": 2400,
+"units_since_2010": 1916
+},
+"MN0902": {
+"units": 8274,
+"bldgarea": 14623425,
+"resarea": 7305229,
+"lots": 414,
+"units_since_2010": 610
+},
+"MN0903": {
+"units": 21698,
+"bldgarea": 22968940,
+"resarea": 20020860,
+"lots": 1601,
+"units_since_2010": 600
+},
+"MN1201": {
+"units": 28443,
+"bldgarea": 41697764,
+"resarea": 26754026,
+"lots": 1204,
+"units_since_2010": 539
+},
+"MN1191": {
+"units": 0,
+"bldgarea": 95823,
+"resarea": 0,
+"lots": 11,
+"units_since_2010": 0
+},
+"MN1202": {
+"units": 30067,
+"bldgarea": 34759714,
+"resarea": 27776793,
+"lots": 962,
+"units_since_2010": 795
+},
+"MN1203": {
+"units": 17361,
+"bldgarea": 18651075,
+"resarea": 14679171,
+"lots": 547,
+"units_since_2010": 1732
+},
+"MN1292": {
+"units": 0,
+"bldgarea": 560679,
+"resarea": 0,
+"lots": 7,
+"units_since_2010": 0
+},
+"BX0802": {
+"units": 9711,
+"bldgarea": 13090122,
+"resarea": 9207706,
+"lots": 883,
+"units_since_2010": 733
+},
+"MN1291": {
+"units": 0,
+"bldgarea": 20054,
+"resarea": 0,
+"lots": 4,
+"units_since_2010": 0
+},
+"QN0151": {
+"units": 0,
+"bldgarea": 5519372,
+"resarea": 0,
+"lots": 1,
+"units_since_2010": 0
+},
+"BX0902": {
+"units": 13182,
+"bldgarea": 16323825,
+"resarea": 12670061,
+"lots": 2874,
+"units_since_2010": 960
+},
+"BX0101": {
+"units": 27095,
+"bldgarea": 42881482,
+"resarea": 25420983,
+"lots": 2319,
+"units_since_2010": 6953
+},
+"BX0291": {
+"units": 0,
+"bldgarea": 34880,
+"resarea": 0,
+"lots": 13,
+"units_since_2010": 0
+},
+"BX0991": {
+"units": 0,
+"bldgarea": 660,
+"resarea": 0,
+"lots": 7,
+"units_since_2010": 0
+},
+"BX0901": {
+"units": 25629,
+"bldgarea": 29284588,
+"resarea": 23924713,
+"lots": 3817,
+"units_since_2010": 1386
+},
+"BX0903": {
+"units": 13803,
+"bldgarea": 18667871,
+"resarea": 13386355,
+"lots": 3717,
+"units_since_2010": 1023
+},
+"BX0501": {
+"units": 26288,
+"bldgarea": 24572240,
+"resarea": 20215170,
+"lots": 1577,
+"units_since_2010": 2365
+},
+"BX0401": {
+"units": 28510,
+"bldgarea": 40719458,
+"resarea": 26386780,
+"lots": 1429,
+"units_since_2010": 5469
+},
+"BX0601": {
+"units": 8777,
+"bldgarea": 10258902,
+"resarea": 8404581,
+"lots": 626,
+"units_since_2010": 2514
+},
+"BX0491": {
+"units": 0,
+"bldgarea": 2037279,
+"resarea": 0,
+"lots": 14,
+"units_since_2010": 0
+},
+"BX0102": {
+"units": 18258,
+"bldgarea": 25569278,
+"resarea": 16346284,
+"lots": 1626,
+"units_since_2010": 3232
+},
+"BX0202": {
+"units": 16104,
+"bldgarea": 19479103,
+"resarea": 14449403,
+"lots": 1617,
+"units_since_2010": 2338
+},
+"BX0201": {
+"units": 6048,
+"bldgarea": 19823790,
+"resarea": 5532508,
+"lots": 1338,
+"units_since_2010": 694
+},
+"BX1001": {
+"units": 5500,
+"bldgarea": 9552781,
+"resarea": 5027942,
+"lots": 1764,
+"units_since_2010": 282
+},
+"BX1091": {
+"units": 0,
+"bldgarea": 141132,
+"resarea": 0,
+"lots": 19,
+"units_since_2010": 0
+},
+"BX1002": {
+"units": 17120,
+"bldgarea": 24141199,
+"resarea": 17654225,
+"lots": 8309,
+"units_since_2010": 186
+},
+"BX0303": {
+"units": 13506,
+"bldgarea": 15459723,
+"resarea": 11655054,
+"lots": 1706,
+"units_since_2010": 3518
+},
+"BX0301": {
+"units": 15802,
+"bldgarea": 19399909,
+"resarea": 14572552,
+"lots": 1479,
+"units_since_2010": 3661
+},
+"BX0302": {
+"units": 8749,
+"bldgarea": 12039272,
+"resarea": 8150941,
+"lots": 476,
+"units_since_2010": 500
+},
+"BX0391": {
+"units": 0,
+"bldgarea": 62700,
+"resarea": 0,
+"lots": 4,
+"units_since_2010": 0
+},
+"BX0492": {
+"units": 0,
+"bldgarea": 10200,
+"resarea": 0,
+"lots": 2,
+"units_since_2010": 0
+},
+"BX0403": {
+"units": 18953,
+"bldgarea": 21429053,
+"resarea": 16169204,
+"lots": 1090,
+"units_since_2010": 1875
+},
+"BX0402": {
+"units": 13647,
+"bldgarea": 15132165,
+"resarea": 12967258,
+"lots": 843,
+"units_since_2010": 2562
+},
+"BX0904": {
+"units": 14182,
+"bldgarea": 13107870,
+"resarea": 10593493,
+"lots": 379,
+"units_since_2010": 425
+},
+"BX1101": {
+"units": 11739,
+"bldgarea": 13795107,
+"resarea": 11247139,
+"lots": 2053,
+"units_since_2010": 179
+},
+"BX0502": {
+"units": 20612,
+"bldgarea": 22093132,
+"resarea": 17808714,
+"lots": 1146,
+"units_since_2010": 5008
+},
+"BX0503": {
+"units": 11439,
+"bldgarea": 12995411,
+"resarea": 10043448,
+"lots": 680,
+"units_since_2010": 1022
+},
+"BX1102": {
+"units": 9215,
+"bldgarea": 18020592,
+"resarea": 8919544,
+"lots": 4004,
+"units_since_2010": 182
+},
+"BX0701": {
+"units": 16164,
+"bldgarea": 21365882,
+"resarea": 15414341,
+"lots": 1109,
+"units_since_2010": 1406
+},
+"BX1003": {
+"units": 12509,
+"bldgarea": 15783718,
+"resarea": 12460026,
+"lots": 5131,
+"units_since_2010": 563
+},
+"BX0801": {
+"units": 14247,
+"bldgarea": 16059848,
+"resarea": 14426275,
+"lots": 1045,
+"units_since_2010": 733
+},
+"BX2891": {
+"units": 1,
+"bldgarea": 300686,
+"resarea": 1326,
+"lots": 19,
+"units_since_2010": 0
+},
+"BX1161": {
+"units": 217,
+"bldgarea": 4748300,
+"resarea": 264300,
+"lots": 80,
+"units_since_2010": 201
+},
+"BX0803": {
+"units": 22578,
+"bldgarea": 34991965,
+"resarea": 26936379,
+"lots": 3054,
+"units_since_2010": 824
+},
+"BX1004": {
+"units": 15899,
+"bldgarea": 27502927,
+"resarea": 19141123,
+"lots": 243,
+"units_since_2010": 260
+},
+"BX1103": {
+"units": 9069,
+"bldgarea": 13248155,
+"resarea": 9115003,
+"lots": 5232,
+"units_since_2010": 188
+},
+"BX1104": {
+"units": 24028,
+"bldgarea": 15948314,
+"resarea": 13014072,
+"lots": 1634,
+"units_since_2010": 981
+},
+"BX2791": {
+"units": 0,
+"bldgarea": 1167561,
+"resarea": 205050,
+"lots": 15,
+"units_since_2010": 0
+},
+"BX1201": {
+"units": 22919,
+"bldgarea": 26293063,
+"resarea": 20776816,
+"lots": 6235,
+"units_since_2010": 3256
+},
+"BX1202": {
+"units": 16693,
+"bldgarea": 23825907,
+"resarea": 16717656,
+"lots": 7200,
+"units_since_2010": 423
+},
+"BX0602": {
+"units": 14441,
+"bldgarea": 17513182,
+"resarea": 12180612,
+"lots": 1797,
+"units_since_2010": 2698
+},
+"BX0603": {
+"units": 13376,
+"bldgarea": 18055310,
+"resarea": 11284671,
+"lots": 1597,
+"units_since_2010": 1712
+},
+"BX0702": {
+"units": 23667,
+"bldgarea": 29109905,
+"resarea": 23183234,
+"lots": 1302,
+"units_since_2010": 4202
+},
+"BX1203": {
+"units": 18387,
+"bldgarea": 22882498,
+"resarea": 17274232,
+"lots": 6867,
+"units_since_2010": 1398
+},
+"BX0703": {
+"units": 16203,
+"bldgarea": 21735167,
+"resarea": 16003829,
+"lots": 1099,
+"units_since_2010": 1156
+},
+"BX1271": {
+"units": 0,
+"bldgarea": 61055,
+"resarea": 0,
+"lots": 2,
+"units_since_2010": 0
+},
+"BX2691": {
+"units": 0,
+"bldgarea": 118670,
+"resarea": 0,
+"lots": 4,
+"units_since_2010": 0
+},
+"BX1071": {
+"units": 0,
+"bldgarea": 170408,
+"resarea": 25500,
+"lots": 3,
+"units_since_2010": 0
+},
+"BK0201": {
+"units": 14457,
+"bldgarea": 25059765,
+"resarea": 15560050,
+"lots": 1416,
+"units_since_2010": 1079
+},
+"BK0702": {
+"units": 17675,
+"bldgarea": 47098324,
+"resarea": 14701169,
+"lots": 5716,
+"units_since_2010": 1566
+},
+"BK0202": {
+"units": 28606,
+"bldgarea": 60197415,
+"resarea": 27219566,
+"lots": 1922,
+"units_since_2010": 14416
+},
+"BK0203": {
+"units": 19747,
+"bldgarea": 29164694,
+"resarea": 17641925,
+"lots": 2128,
+"units_since_2010": 7301
+},
+"BK1001": {
+"units": 37472,
+"bldgarea": 46549978,
+"resarea": 37318309,
+"lots": 10147,
+"units_since_2010": 278
+},
+"BK0601": {
+"units": 36757,
+"bldgarea": 54039373,
+"resarea": 32284982,
+"lots": 7351,
+"units_since_2010": 10594
+},
+"BK0703": {
+"units": 14222,
+"bldgarea": 17517026,
+"resarea": 12173739,
+"lots": 4172,
+"units_since_2010": 411
+},
+"BK1201": {
+"units": 10083,
+"bldgarea": 13767022,
+"resarea": 9174943,
+"lots": 2563,
+"units_since_2010": 530
+},
+"BK1002": {
+"units": 15037,
+"bldgarea": 19708152,
+"resarea": 14718731,
+"lots": 6823,
+"units_since_2010": 325
+},
+"BK0602": {
+"units": 29586,
+"bldgarea": 37994802,
+"resarea": 28748178,
+"lots": 6715,
+"units_since_2010": 3115
+},
+"BK0701": {
+"units": 12095,
+"bldgarea": 14295577,
+"resarea": 11350083,
+"lots": 3293,
+"units_since_2010": 1156
+},
+"BK1091": {
+"units": 0,
+"bldgarea": 16570,
+"resarea": 0,
+"lots": 1,
+"units_since_2010": 0
+},
+"BK0801": {
+"units": 12704,
+"bldgarea": 15420447,
+"resarea": 12134229,
+"lots": 1861,
+"units_since_2010": 2699
+},
+"BK1061": {
+"units": 522,
+"bldgarea": 2072673,
+"resarea": 779078,
+"lots": 14,
+"units_since_2010": 0
+},
+"BK1102": {
+"units": 12049,
+"bldgarea": 13442998,
+"resarea": 10501671,
+"lots": 3825,
+"units_since_2010": 402
+},
+"BK5591": {
+"units": 0,
+"bldgarea": 882742,
+"resarea": 0,
+"lots": 9,
+"units_since_2010": 0
+},
+"BK1101": {
+"units": 34673,
+"bldgarea": 40208366,
+"resarea": 32696435,
+"lots": 11165,
+"units_since_2010": 625
+},
+"BK0204": {
+"units": 15117,
+"bldgarea": 20382808,
+"resarea": 14710197,
+"lots": 2260,
+"units_since_2010": 2612
+},
+"BK1202": {
+"units": 25615,
+"bldgarea": 43873588,
+"resarea": 31409659,
+"lots": 8812,
+"units_since_2010": 1466
+},
+"BK0901": {
+"units": 21527,
+"bldgarea": 27046061,
+"resarea": 21669736,
+"lots": 2999,
+"units_since_2010": 2732
+},
+"BK0802": {
+"units": 37961,
+"bldgarea": 44152480,
+"resarea": 34201063,
+"lots": 6296,
+"units_since_2010": 3666
+},
+"BK0301": {
+"units": 36877,
+"bldgarea": 48249976,
+"resarea": 34096072,
+"lots": 7490,
+"units_since_2010": 7003
+},
+"BK1204": {
+"units": 13145,
+"bldgarea": 21401705,
+"resarea": 16235849,
+"lots": 5144,
+"units_since_2010": 590
+},
+"BK0302": {
+"units": 39738,
+"bldgarea": 47280222,
+"resarea": 34649581,
+"lots": 9110,
+"units_since_2010": 4754
+},
+"BK1103": {
+"units": 20586,
+"bldgarea": 24873647,
+"resarea": 18686866,
+"lots": 6767,
+"units_since_2010": 891
+},
+"BK1601": {
+"units": 16320,
+"bldgarea": 19212704,
+"resarea": 14153272,
+"lots": 3934,
+"units_since_2010": 2711
+},
+"BK1301": {
+"units": 11697,
+"bldgarea": 14802720,
+"resarea": 10715094,
+"lots": 2608,
+"units_since_2010": 298
+},
+"BK1391": {
+"units": 0,
+"bldgarea": 3514,
+"resarea": 0,
+"lots": 6,
+"units_since_2010": 0
+},
+"BK1302": {
+"units": 25033,
+"bldgarea": 31575395,
+"resarea": 24725181,
+"lots": 2903,
+"units_since_2010": 3469
+},
+"BK0902": {
+"units": 21267,
+"bldgarea": 28235629,
+"resarea": 20637061,
+"lots": 3817,
+"units_since_2010": 3043
+},
+"BK0891": {
+"units": 0,
+"bldgarea": 1357,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"BK1303": {
+"units": 14806,
+"bldgarea": 17036329,
+"resarea": 13546311,
+"lots": 1831,
+"units_since_2010": 668
+},
+"BK1501": {
+"units": 19380,
+"bldgarea": 27681134,
+"resarea": 21139160,
+"lots": 6825,
+"units_since_2010": 403
+},
+"BK0401": {
+"units": 23778,
+"bldgarea": 27768184,
+"resarea": 20018993,
+"lots": 4706,
+"units_since_2010": 4785
+},
+"BK0402": {
+"units": 24042,
+"bldgarea": 27619454,
+"resarea": 21237328,
+"lots": 6446,
+"units_since_2010": 3072
+},
+"BK0471": {
+"units": 0,
+"bldgarea": 6000,
+"resarea": 0,
+"lots": 5,
+"units_since_2010": 0
+},
+"BK0104": {
+"units": 26532,
+"bldgarea": 41734713,
+"resarea": 22576348,
+"lots": 4556,
+"units_since_2010": 4033
+},
+"BK1402": {
+"units": 16101,
+"bldgarea": 20504997,
+"resarea": 17823547,
+"lots": 3222,
+"units_since_2010": 947
+},
+"BK1203": {
+"units": 14412,
+"bldgarea": 17402813,
+"resarea": 14442127,
+"lots": 3055,
+"units_since_2010": 344
+},
+"BK0101": {
+"units": 26736,
+"bldgarea": 35832714,
+"resarea": 23099288,
+"lots": 4789,
+"units_since_2010": 9588
+},
+"BK0103": {
+"units": 12665,
+"bldgarea": 22089715,
+"resarea": 14994836,
+"lots": 2048,
+"units_since_2010": 1925
+},
+"BK1401": {
+"units": 28965,
+"bldgarea": 35919233,
+"resarea": 28994499,
+"lots": 2726,
+"units_since_2010": 3547
+},
+"BK0102": {
+"units": 33767,
+"bldgarea": 44289712,
+"resarea": 31836548,
+"lots": 3438,
+"units_since_2010": 10635
+},
+"BK1403": {
+"units": 19762,
+"bldgarea": 27720904,
+"resarea": 23237892,
+"lots": 5717,
+"units_since_2010": 1356
+},
+"BK0261": {
+"units": 0,
+"bldgarea": 7978201,
+"resarea": 0,
+"lots": 7,
+"units_since_2010": 0
+},
+"BK1502": {
+"units": 15979,
+"bldgarea": 20872201,
+"resarea": 16907760,
+"lots": 5884,
+"units_since_2010": 947
+},
+"BK1503": {
+"units": 27742,
+"bldgarea": 37876509,
+"resarea": 28454919,
+"lots": 9760,
+"units_since_2010": 1129
+},
+"BK1802": {
+"units": 16856,
+"bldgarea": 27294692,
+"resarea": 18761334,
+"lots": 11202,
+"units_since_2010": 78
+},
+"BK1801": {
+"units": 21712,
+"bldgarea": 29385792,
+"resarea": 22291759,
+"lots": 11610,
+"units_since_2010": 157
+},
+"BK1891": {
+"units": 0,
+"bldgarea": 227970,
+"resarea": 0,
+"lots": 6,
+"units_since_2010": 0
+},
+"BK5691": {
+"units": 0,
+"bldgarea": 24230485,
+"resarea": 0,
+"lots": 10,
+"units_since_2010": 0
+},
+"BK5692": {
+"units": 0,
+"bldgarea": 0,
+"resarea": 0,
+"lots": 1,
+"units_since_2010": 0
+},
+"BK1892": {
+"units": 0,
+"bldgarea": 32425,
+"resarea": 0,
+"lots": 9,
+"units_since_2010": 0
+},
+"BK1702": {
+"units": 12913,
+"bldgarea": 15480897,
+"resarea": 11710251,
+"lots": 5249,
+"units_since_2010": 1487
+},
+"BK1701": {
+"units": 21645,
+"bldgarea": 25374010,
+"resarea": 19009442,
+"lots": 3713,
+"units_since_2010": 4409
+},
+"BK1703": {
+"units": 14141,
+"bldgarea": 18667552,
+"resarea": 13199627,
+"lots": 5817,
+"units_since_2010": 239
+},
+"BK1771": {
+"units": 0,
+"bldgarea": 7948,
+"resarea": 0,
+"lots": 2,
+"units_since_2010": 0
+},
+"BK1704": {
+"units": 14064,
+"bldgarea": 16511774,
+"resarea": 11952037,
+"lots": 3542,
+"units_since_2010": 74
+},
+"BK1602": {
+"units": 25112,
+"bldgarea": 30438195,
+"resarea": 22764924,
+"lots": 4280,
+"units_since_2010": 4190
+},
+"BK1803": {
+"units": 27248,
+"bldgarea": 34566285,
+"resarea": 24933115,
+"lots": 12755,
+"units_since_2010": 168
+},
+"BK1893": {
+"units": 0,
+"bldgarea": 1760980,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"BK0504": {
+"units": 15564,
+"bldgarea": 18369970,
+"resarea": 12617459,
+"lots": 681,
+"units_since_2010": 4728
+},
+"BK5693": {
+"units": 0,
+"bldgarea": 5302,
+"resarea": 0,
+"lots": 1,
+"units_since_2010": 0
+},
+"BK0503": {
+"units": 18606,
+"bldgarea": 28884918,
+"resarea": 16840443,
+"lots": 5732,
+"units_since_2010": 1432
+},
+"BK0502": {
+"units": 15947,
+"bldgarea": 21373927,
+"resarea": 14398759,
+"lots": 5599,
+"units_since_2010": 3045
+},
+"BK0501": {
+"units": 13061,
+"bldgarea": 16434451,
+"resarea": 12317950,
+"lots": 5211,
+"units_since_2010": 1964
+},
+"BK0571": {
+"units": 0,
+"bldgarea": 431666,
+"resarea": 0,
+"lots": 12,
+"units_since_2010": 0
+},
+"BK0505": {
+"units": 13911,
+"bldgarea": 16021267,
+"resarea": 12248405,
+"lots": 3971,
+"units_since_2010": 1092
+},
+"QN0201": {
+"units": 30267,
+"bldgarea": 48035468,
+"resarea": 26912502,
+"lots": 1287,
+"units_since_2010": 23021
+},
+"QN0905": {
+"units": 12006,
+"bldgarea": 14149175,
+"resarea": 12435424,
+"lots": 6129,
+"units_since_2010": 42
+},
+"QN0902": {
+"units": 9903,
+"bldgarea": 16215840,
+"resarea": 10426960,
+"lots": 5009,
+"units_since_2010": 267
+},
+"QN0105": {
+"units": 18427,
+"bldgarea": 29368474,
+"resarea": 14891052,
+"lots": 2029,
+"units_since_2010": 7112
+},
+"QN0904": {
+"units": 7268,
+"bldgarea": 9271760,
+"resarea": 6749155,
+"lots": 3857,
+"units_since_2010": 120
+},
+"QN1002": {
+"units": 7296,
+"bldgarea": 9127791,
+"resarea": 7054183,
+"lots": 4510,
+"units_since_2010": 163
+},
+"QN0103": {
+"units": 27107,
+"bldgarea": 27460939,
+"resarea": 21268483,
+"lots": 4278,
+"units_since_2010": 2803
+},
+"QN1003": {
+"units": 10700,
+"bldgarea": 15989517,
+"resarea": 12825310,
+"lots": 6014,
+"units_since_2010": 84
+},
+"QN0102": {
+"units": 11184,
+"bldgarea": 11490923,
+"resarea": 9466406,
+"lots": 1314,
+"units_since_2010": 4617
+},
+"QN1001": {
+"units": 21708,
+"bldgarea": 29742569,
+"resarea": 21798737,
+"lots": 14717,
+"units_since_2010": 229
+},
+"QN0101": {
+"units": 21960,
+"bldgarea": 26566136,
+"resarea": 18673243,
+"lots": 7121,
+"units_since_2010": 775
+},
+"QN0191": {
+"units": 0,
+"bldgarea": 0,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"QN0903": {
+"units": 6475,
+"bldgarea": 7768926,
+"resarea": 6531818,
+"lots": 3640,
+"units_since_2010": 234
+},
+"QN0901": {
+"units": 11122,
+"bldgarea": 14456234,
+"resarea": 11527262,
+"lots": 1662,
+"units_since_2010": 550
+},
+"QN0104": {
+"units": 17706,
+"bldgarea": 20803674,
+"resarea": 14171001,
+"lots": 4487,
+"units_since_2010": 828
+},
+"QN0202": {
+"units": 22142,
+"bldgarea": 38045373,
+"resarea": 17729057,
+"lots": 3917,
+"units_since_2010": 816
+},
+"QN0261": {
+"units": 185,
+"bldgarea": 675208,
+"resarea": 153939,
+"lots": 49,
+"units_since_2010": 185
+},
+"QN0161": {
+"units": 0,
+"bldgarea": 3658785,
+"resarea": 0,
+"lots": 54,
+"units_since_2010": 0
+},
+"QN1203": {
+"units": 13382,
+"bldgarea": 16551993,
+"resarea": 13093958,
+"lots": 8712,
+"units_since_2010": 246
+},
+"QN1202": {
+"units": 12326,
+"bldgarea": 15217119,
+"resarea": 12183489,
+"lots": 7022,
+"units_since_2010": 360
+},
+"QN1201": {
+"units": 24608,
+"bldgarea": 40905617,
+"resarea": 21399791,
+"lots": 5378,
+"units_since_2010": 7322
+},
+"QN0805": {
+"units": 13678,
+"bldgarea": 16814226,
+"resarea": 13411986,
+"lots": 3614,
+"units_since_2010": 515
+},
+"QN0501": {
+"units": 15509,
+"bldgarea": 31302013,
+"resarea": 14606391,
+"lots": 9106,
+"units_since_2010": 215
+},
+"QN0271": {
+"units": 0,
+"bldgarea": 377948,
+"resarea": 0,
+"lots": 26,
+"units_since_2010": 0
+},
+"QN0203": {
+"units": 18746,
+"bldgarea": 24133069,
+"resarea": 16549025,
+"lots": 5245,
+"units_since_2010": 1322
+},
+"QN0401": {
+"units": 34646,
+"bldgarea": 44052229,
+"resarea": 30943724,
+"lots": 7385,
+"units_since_2010": 2692
+},
+"QN0301": {
+"units": 35151,
+"bldgarea": 39718000,
+"resarea": 32898588,
+"lots": 6750,
+"units_since_2010": 395
+},
+"QN1204": {
+"units": 12284,
+"bldgarea": 16061940,
+"resarea": 13212542,
+"lots": 3964,
+"units_since_2010": 649
+},
+"QN0171": {
+"units": 0,
+"bldgarea": 882665,
+"resarea": 72705,
+"lots": 21,
+"units_since_2010": 0
+},
+"QN1306": {
+"units": 6122,
+"bldgarea": 11902578,
+"resarea": 6520170,
+"lots": 4477,
+"units_since_2010": 178
+},
+"QN1305": {
+"units": 8090,
+"bldgarea": 11024251,
+"resarea": 9585145,
+"lots": 6547,
+"units_since_2010": 95
+},
+"QN0302": {
+"units": 8766,
+"bldgarea": 12911980,
+"resarea": 8384898,
+"lots": 4808,
+"units_since_2010": 625
+},
+"QN8081": {
+"units": 0,
+"bldgarea": 3904529,
+"resarea": 0,
+"lots": 7,
+"units_since_2010": 0
+},
+"QN1205": {
+"units": 15552,
+"bldgarea": 22042461,
+"resarea": 17813121,
+"lots": 12226,
+"units_since_2010": 255
+},
+"QN0402": {
+"units": 20494,
+"bldgarea": 23434792,
+"resarea": 17996125,
+"lots": 4685,
+"units_since_2010": 1221
+},
+"QN0303": {
+"units": 10077,
+"bldgarea": 11136112,
+"resarea": 8751280,
+"lots": 3092,
+"units_since_2010": 911
+},
+"QN0707": {
+"units": 29897,
+"bldgarea": 48620727,
+"resarea": 26487236,
+"lots": 2457,
+"units_since_2010": 5365
+},
+"QN8191": {
+"units": 0,
+"bldgarea": 7087581,
+"resarea": 0,
+"lots": 34,
+"units_since_2010": 0
+},
+"QN0804": {
+"units": 9047,
+"bldgarea": 14173828,
+"resarea": 11692486,
+"lots": 3383,
+"units_since_2010": 484
+},
+"QN1206": {
+"units": 7436,
+"bldgarea": 9377819,
+"resarea": 7884938,
+"lots": 4156,
+"units_since_2010": 111
+},
+"QN1303": {
+"units": 15420,
+"bldgarea": 22048186,
+"resarea": 17816517,
+"lots": 11915,
+"units_since_2010": 104
+},
+"QN0504": {
+"units": 13575,
+"bldgarea": 16730630,
+"resarea": 13523214,
+"lots": 7844,
+"units_since_2010": 200
+},
+"QN1304": {
+"units": 5852,
+"bldgarea": 7935908,
+"resarea": 6828611,
+"lots": 5301,
+"units_since_2010": 10
+},
+"QN0502": {
+"units": 25424,
+"bldgarea": 34928694,
+"resarea": 22686250,
+"lots": 8010,
+"units_since_2010": 857
+},
+"QN0574": {
+"units": 0,
+"bldgarea": 101786,
+"resarea": 0,
+"lots": 32,
+"units_since_2010": 0
+},
+"QN0503": {
+"units": 13171,
+"bldgarea": 17905276,
+"resarea": 12947183,
+"lots": 6748,
+"units_since_2010": 116
+},
+"QN0571": {
+"units": 0,
+"bldgarea": 7350,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"QN0572": {
+"units": 0,
+"bldgarea": 7039,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"QN1307": {
+"units": 7823,
+"bldgarea": 10336894,
+"resarea": 8680721,
+"lots": 5579,
+"units_since_2010": 93
+},
+"QN1371": {
+"units": 0,
+"bldgarea": 3447,
+"resarea": 0,
+"lots": 4,
+"units_since_2010": 0
+},
+"QN8291": {
+"units": 0,
+"bldgarea": 59733,
+"resarea": 0,
+"lots": 9,
+"units_since_2010": 0
+},
+"QN0602": {
+"units": 43709,
+"bldgarea": 55373937,
+"resarea": 46735753,
+"lots": 7543,
+"units_since_2010": 1831
+},
+"QN0573": {
+"units": 0,
+"bldgarea": 1000,
+"resarea": 0,
+"lots": 2,
+"units_since_2010": 0
+},
+"QN0601": {
+"units": 14129,
+"bldgarea": 19032118,
+"resarea": 13860460,
+"lots": 2583,
+"units_since_2010": 966
+},
+"QN8381": {
+"units": 0,
+"bldgarea": 17189087,
+"resarea": 0,
+"lots": 17,
+"units_since_2010": 0
+},
+"QN0801": {
+"units": 13518,
+"bldgarea": 19495873,
+"resarea": 13824957,
+"lots": 3653,
+"units_since_2010": 165
+},
+"QN0871": {
+"units": 0,
+"bldgarea": 364800,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"QN0706": {
+"units": 6943,
+"bldgarea": 9233321,
+"resarea": 7133607,
+"lots": 4302,
+"units_since_2010": 223
+},
+"QN0705": {
+"units": 11182,
+"bldgarea": 14098428,
+"resarea": 12016636,
+"lots": 4910,
+"units_since_2010": 796
+},
+"QN0704": {
+"units": 21322,
+"bldgarea": 28515875,
+"resarea": 23260741,
+"lots": 7747,
+"units_since_2010": 1204
+},
+"QN1091": {
+"units": 0,
+"bldgarea": 0,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+},
+"QN0701": {
+"units": 10122,
+"bldgarea": 23292470,
+"resarea": 11421084,
+"lots": 6165,
+"units_since_2010": 626
+},
+"QN8492": {
+"units": 9,
+"bldgarea": 12383009,
+"resarea": 22154,
+"lots": 44,
+"units_since_2010": 0
+},
+"QN1403": {
+"units": 12358,
+"bldgarea": 16272082,
+"resarea": 13425121,
+"lots": 4685,
+"units_since_2010": 579
+},
+"QN1402": {
+"units": 16043,
+"bldgarea": 20093457,
+"resarea": 16072374,
+"lots": 4309,
+"units_since_2010": 2280
+},
+"QN1491": {
+"units": 0,
+"bldgarea": 160763,
+"resarea": 0,
+"lots": 22,
+"units_since_2010": 0
+},
+"QN0702": {
+"units": 10758,
+"bldgarea": 17471334,
+"resarea": 14825166,
+"lots": 6741,
+"units_since_2010": 383
+},
+"QN1401": {
+"units": 22153,
+"bldgarea": 28372604,
+"resarea": 22805186,
+"lots": 5988,
+"units_since_2010": 3760
+},
+"QN0703": {
+"units": 10994,
+"bldgarea": 14303361,
+"resarea": 11922009,
+"lots": 2649,
+"units_since_2010": 78
+},
+"QN0761": {
+"units": 0,
+"bldgarea": 421996,
+"resarea": 0,
+"lots": 2,
+"units_since_2010": 0
+},
+"QN8491": {
+"units": 1,
+"bldgarea": 8502,
+"resarea": 1756,
+"lots": 44,
+"units_since_2010": 0
+},
+"QN1101": {
+"units": 12519,
+"bldgarea": 18062997,
+"resarea": 14538050,
+"lots": 8595,
+"units_since_2010": 251
+},
+"QN1102": {
+"units": 13114,
+"bldgarea": 22804125,
+"resarea": 16579199,
+"lots": 8635,
+"units_since_2010": 381
+},
+"QN0791": {
+"units": 0,
+"bldgarea": 9068,
+"resarea": 0,
+"lots": 8,
+"units_since_2010": 0
+},
+"QN0803": {
+"units": 8134,
+"bldgarea": 11722583,
+"resarea": 9407779,
+"lots": 3732,
+"units_since_2010": 162
+},
+"QN0802": {
+"units": 12602,
+"bldgarea": 21824795,
+"resarea": 13794455,
+"lots": 4528,
+"units_since_2010": 475
+},
+"QN0891": {
+"units": 0,
+"bldgarea": 19850,
+"resarea": 0,
+"lots": 6,
+"units_since_2010": 0
+},
+"QN1104": {
+"units": 10330,
+"bldgarea": 13285993,
+"resarea": 11682065,
+"lots": 3152,
+"units_since_2010": 170
+},
+"QN1302": {
+"units": 8558,
+"bldgarea": 13820894,
+"resarea": 9821610,
+"lots": 5755,
+"units_since_2010": 32
+},
+"QN1191": {
+"units": 0,
+"bldgarea": 17175,
+"resarea": 0,
+"lots": 30,
+"units_since_2010": 0
+},
+"QN1103": {
+"units": 9919,
+"bldgarea": 17159788,
+"resarea": 14051316,
+"lots": 5587,
+"units_since_2010": 308
+},
+"QN1301": {
+"units": 9682,
+"bldgarea": 16335954,
+"resarea": 11366187,
+"lots": 4190,
+"units_since_2010": 64
+},
+"SI0101": {
+"units": 8301,
+"bldgarea": 13689151,
+"resarea": 8498035,
+"lots": 2930,
+"units_since_2010": 522
+},
+"SI0103": {
+"units": 9307,
+"bldgarea": 12479142,
+"resarea": 10011502,
+"lots": 5057,
+"units_since_2010": 521
+},
+"SI0102": {
+"units": 6610,
+"bldgarea": 9945719,
+"resarea": 6230531,
+"lots": 3138,
+"units_since_2010": 1408
+},
+"SI9561": {
+"units": 0,
+"bldgarea": 236591,
+"resarea": 0,
+"lots": 1,
+"units_since_2010": 0
+},
+"SI0201": {
+"units": 13025,
+"bldgarea": 19717689,
+"resarea": 14846228,
+"lots": 8527,
+"units_since_2010": 639
+},
+"SI0104": {
+"units": 13835,
+"bldgarea": 20826659,
+"resarea": 16235334,
+"lots": 8077,
+"units_since_2010": 415
+},
+"SI0191": {
+"units": 1,
+"bldgarea": 254392,
+"resarea": 1232,
+"lots": 9,
+"units_since_2010": 0
+},
+"SI0202": {
+"units": 10951,
+"bldgarea": 15935012,
+"resarea": 12227064,
+"lots": 9262,
+"units_since_2010": 911
+},
+"SI9592": {
+"units": 0,
+"bldgarea": 469845,
+"resarea": 0,
+"lots": 8,
+"units_since_2010": 0
+},
+"SI0301": {
+"units": 8485,
+"bldgarea": 12044733,
+"resarea": 10611274,
+"lots": 6657,
+"units_since_2010": 202
+},
+"SI0302": {
+"units": 20787,
+"bldgarea": 30106828,
+"resarea": 26059762,
+"lots": 16475,
+"units_since_2010": 841
+},
+"SI0106": {
+"units": 6915,
+"bldgarea": 11192443,
+"resarea": 7181922,
+"lots": 4792,
+"units_since_2010": 358
+},
+"SI0105": {
+"units": 11958,
+"bldgarea": 17097563,
+"resarea": 14205258,
+"lots": 9222,
+"units_since_2010": 353
+},
+"SI9593": {
+"units": 0,
+"bldgarea": 11359,
+"resarea": 0,
+"lots": 4,
+"units_since_2010": 0
+},
+"SI0304": {
+"units": 15734,
+"bldgarea": 28343949,
+"resarea": 24066636,
+"lots": 12846,
+"units_since_2010": 2101
+},
+"SI0303": {
+"units": 11097,
+"bldgarea": 16988049,
+"resarea": 15244822,
+"lots": 8631,
+"units_since_2010": 510
+},
+"SI0203": {
+"units": 10888,
+"bldgarea": 22519034,
+"resarea": 17396947,
+"lots": 8703,
+"units_since_2010": 490
+},
+"SI0107": {
+"units": 10621,
+"bldgarea": 16435690,
+"resarea": 11330271,
+"lots": 6375,
+"units_since_2010": 341
+},
+"SI0305": {
+"units": 6547,
+"bldgarea": 16335471,
+"resarea": 10238534,
+"lots": 6227,
+"units_since_2010": 671
+},
+"SI0391": {
+"units": 27,
+"bldgarea": 427392,
+"resarea": 29498,
+"lots": 42,
+"units_since_2010": 0
+},
+"SI0291": {
+"units": 0,
+"bldgarea": 212309,
+"resarea": 0,
+"lots": 21,
+"units_since_2010": 0
+},
+"SI0204": {
+"units": 15427,
+"bldgarea": 34160871,
+"resarea": 19177987,
+"lots": 8788,
+"units_since_2010": 612
+},
+"SI9591": {
+"units": 0,
+"bldgarea": 150,
+"resarea": 0,
+"lots": 3,
+"units_since_2010": 0
+}
+}

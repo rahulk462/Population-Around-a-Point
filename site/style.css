@@ -375,6 +375,8 @@ body.nyc .nyc-panel, body.nyc .history { display: block; }
 .nyc-earlier { border-top: 1px dashed var(--line); margin-top: 10px; padding-top: 6px; }
 .nyc-old { opacity: 0.75; font-size: 13px; }
 .nyc-flood { image-rendering: pixelated; }
+.nyc-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 6px 0; font-size: 12px; }
+.nyc-legend span { display: inline-block; width: 14px; height: 10px; border: 1px solid #868e96; }
 .nyc-hover { max-width: 280px; white-space: normal; font-size: 13px; }
 .leaflet-container.nyc-dot-hover { cursor: pointer; }
 .nyc-line { font-size: 13.5px; margin: 8px 0; line-height: 1.4; }

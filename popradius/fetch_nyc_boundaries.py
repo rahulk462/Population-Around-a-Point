@@ -18,7 +18,7 @@ OUT = Path(__file__).resolve().parent.parent / "site" / "nyc"
 BOUNDARIES = {
     "cd": ("5crt-au7u", "boro_cd"),
     "council": ("872g-cjhh", "coundist"),
-    "nta": ("9nt8-h7nd", "ntaname,boroname"),
+    "nta": ("9nt8-h7nd", "nta2020,ntaname,boroname,ntatype"),
     "schooldist": ("8ugf-3d8u", "schooldist"),
     "eszone": ("cmjf-yawu", "label,dbn,schooldist"),
 }
