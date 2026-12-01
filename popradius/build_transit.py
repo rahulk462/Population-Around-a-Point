@@ -131,6 +131,11 @@ GEOFABRIK_REGIONS = {
     "sao-paulo": "south-america/brazil/sudeste", "brussels": "europe/belgium", "milan": "europe/italy/nord-ovest",
     "prague": "europe/czech-republic", "athens": "europe/greece", "dubai": "asia/gcc-states",
     "osaka": "asia/japan/kansai",
+    # Lists are tried in order; a missing region (404) falls through to the next.
+    "hong-kong": ["asia/china/hong-kong", "asia/hong-kong", "asia/china"],
+    "taipei": ["asia/taiwan"], "rome": ["europe/italy/centro"],
+    "shanghai": ["asia/china/shanghai", "asia/china"],
+    "guangzhou": ["asia/china/guangdong", "asia/china"],
 }
 
 
@@ -248,15 +253,23 @@ def build_city(city: dict, workdir: Path | None = None) -> dict:
             if name:
                 log.info("%s: BBBike extract %s", city["slug"], name)
                 data = routes_from_pbf(f"{BBBIKE}{name}/{name}.osm.pbf", city["bbox"], workdir)
+                if not data.get("elements"):
+                    log.warning("%s: BBBike extract has no routes", city["slug"])
+                    data = None
         except Exception as exc:
             log.warning("%s: BBBike failed (%s)", city["slug"], exc)
-        region = GEOFABRIK_REGIONS.get(city["slug"])
-        if data is None and region:
+        regions = GEOFABRIK_REGIONS.get(city["slug"]) or []
+        for region in [regions] if isinstance(regions, str) else regions:
+            if data is not None:
+                break
             try:
                 log.info("%s: Geofabrik extract %s", city["slug"], region)
                 data = routes_from_pbf(f"{GEOFABRIK}{region}-latest.osm.pbf", city["bbox"], workdir)
+                if not data.get("elements"):
+                    log.warning("%s: Geofabrik %s has no routes", city["slug"], region)
+                    data = None
             except Exception as exc:
-                log.warning("%s: Geofabrik failed (%s), trying Overpass", city["slug"], exc)
+                log.warning("%s: Geofabrik %s failed (%s)", city["slug"], region, exc)
     if data is None:
         q = (f'[out:json][timeout:360][maxsize:1073741824];'
              f'relation["type"="route"]["route"~"^(subway|monorail|light_rail|tram|train)$"]({s},{w},{n},{e});'
