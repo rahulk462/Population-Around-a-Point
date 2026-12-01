@@ -611,7 +611,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   };
   // Citywide counts too slow to ask for live, from scripts/nyc_city_totals.py.
   const slowTotal = (key) => cityTotal('slow', () => fetch('nyc/city_totals.json').then((r) => r.json())).then((t) => t[key] ?? null, () => null);
-  const fmtRate = (v) => (v >= 100 ? nf.format(v) : v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v.toFixed(2));
+  const fmtRate = (v) => (v >= 100 ? nf.format(v) : v >= 10 ? v.toFixed(0) : v >= 1 ? v.toFixed(1) : v >= 0.1 ? v.toFixed(2) : v > 0 ? String(+v.toPrecision(2)) : '0');
   const vsCity = (r, c) => {
     const x = r / c;
     return x >= 1.15 ? `<span class="nyc-hi">${x >= 2 ? `${x.toFixed(1)}× the` : `${Math.round((x - 1) * 100)}% above the`} city rate</span>`
@@ -661,7 +661,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       }
       const killed = Number(tot.killed) || 0;
       const rate = rateHtml(sh, {
-        count: (Number(tot.inj) || 0) + killed, per: 10000, what: 'people hurt or killed in crashes a year',
+        count: (Number(tot.inj) || 0) + killed, per: 100, what: 'people hurt or killed in crashes a year',
         cityCount: cityTotal('collisions', async () => { const [c] = await soql('h9gi-nx95', { $select: 'sum(number_of_persons_injured) as i, sum(number_of_persons_killed) as k', $where: `crash_date > '${ago(365)}'` }); return (Number(c.i) || 0) + (Number(c.k) || 0); }),
         note: ' <span class="hint small">(counted where the crash happened, so busy roads and places many people visit rank high)</span>',
       });
@@ -718,7 +718,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const bikes = sumOf(live.map((x) => x.s), 'num_bikes_available'), ebikes = sumOf(live.map((x) => x.s), 'num_ebikes_available');
       const docks = sumOf(live.map((x) => x.s), 'num_docks_available');
       const rate = rateHtml(sh, {
-        count: sumOf(inside, 'capacity'), per: 1000, what: 'Citi Bike docks',
+        count: sumOf(inside, 'capacity'), per: 100, what: 'Citi Bike docks',
         cityCount: cityTotal('citibike', async () => sumOf(info.data.stations.filter((x) => x.region_id === '71'), 'capacity')),
       });
       const when = new Date((status.last_updated || Date.now() / 1000) * 1000).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -780,7 +780,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         $group: 'housenumber, streetname', $order: 'n DESC', $limit: 3,
       });
       const rate = rateHtml(sh, {
-        count: by.C || 0, per: 1000, what: 'open class C (immediately hazardous) violations',
+        count: by.C || 0, per: 100, what: 'open class C (immediately hazardous) violations',
         cityCount: slowTotal('hpd_class_c'),
       });
       return {
@@ -797,7 +797,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const nc = rows.filter((r) => r.reporting_construction_type === 'New Construction'), pres = rows.filter((r) => r.reporting_construction_type !== 'New Construction');
       const units = sumOf(rows, 'all_counted_units'), low = sumOf(rows, 'extremely_low_income_units') + sumOf(rows, 'very_low_income_units');
       const rate = rateHtml(sh, {
-        count: units, per: 1000, what: 'affordable homes built or preserved since 2014',
+        count: units, per: 100, what: 'affordable homes built or preserved since 2014',
         cityCount: cityTotal('affordable', async () => { const [c] = await soql('hg8x-zxpr', { $select: 'sum(all_counted_units) as u' }); return Number(c.u); }),
       });
       return {
@@ -825,7 +825,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const total = sumOf(work, 'n');
       const homes = sumOf(nb, 'proposed_dwelling_units');
       const rate = rateHtml(sh, {
-        count: homes, per: 1000, what: 'new homes permitted in the last 2 years',
+        count: homes, per: 100, what: 'new homes permitted in the last 2 years',
         cityCount: cityTotal('permits', async () => { const [c] = await soql('w9ak-ipjd', { $select: 'sum(proposed_dwelling_units::number) as u', $where: `job_type = 'New Building' AND job_filing_number like '%-I1' AND first_permit_date > '${ago(730)}'` }); return Number(c.u); }),
       });
       return {
@@ -909,7 +909,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const colours = { A: '#2f9e44', B: '#f59f00', C: '#e03131' };
       const shown = all.filter((r) => r.lat && Number(r.lat) !== 0);
       const rate = rateHtml(sh, {
-        count: all.length, per: 1000, what: 'restaurants',
+        count: all.length, per: 100, what: 'restaurants',
         cityCount: cityTotal('restaurants', async () => { const [c] = await soql('43nn-pn8j', { $select: 'count(distinct camis) as n', $where: `grade in ('A', 'B', 'C') AND grade_date > '${ago(3 * 365)}'` }); return Number(c.n); }),
         note: ' <span class="hint small">(places many people visit rank high)</span>',
       });
@@ -932,7 +932,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const live = links.filter((k) => /live/i.test(k.link_installation_status || ''));
       const free = hot.filter((h) => /^free$/i.test(h.type || ''));
       const rate = rateHtml(sh, {
-        count: live.length, per: 10000, what: 'LinkNYC kiosks',
+        count: live.length, per: 100, what: 'LinkNYC kiosks',
         cityCount: cityTotal('wifi', async () => { const [c] = await soql('s4kf-3yrf', { $select: 'count(*) as n', $where: "link_installation_status = 'Live'" }); return Number(c.n); }),
       });
       return {
@@ -958,7 +958,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         if (p.length <= MAX_POINTS) pts = p.filter((r) => r.latitude && Number(r.latitude) !== 0).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.house_number || ''} ${r.street_name || ''}: rats found ${r.inspection_date.slice(0, 10)}` }));
       }
       const rate = rateHtml(sh, {
-        count: rats, per: 1000, what: 'inspections finding rats a year',
+        count: rats, per: 100, what: 'inspections finding rats a year',
         cityCount: slowTotal('rodent_rats'),
       });
       return {
@@ -980,7 +980,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       });
       const pts = points ? points.filter((r) => r.latitude).map((r) => ({ lat: Number(r.latitude), lon: Number(r.longitude), tip: `${r.complaint_type}${r.descriptor ? `: ${r.descriptor}` : ''} (${r.created_date.slice(0, 10)})` })) : gridDots(grid, 'complaints');
       const rate = rateHtml(sh, {
-        count: total, per: 1000, what: `311 complaints in ${days} days`,
+        count: total, per: 100, what: `311 complaints in ${days} days`,
         cityCount: cityTotal(`311 ${since.slice(0, 13)}`, async () => { const [c] = await soql('erm2-nwe9', { $select: 'count(*) as n', $where: `created_date > '${since}'` }); return Number(c.n); }),
       });
       return {
@@ -1004,7 +1004,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const kind = (r) => (r.facsubgrp === 'CHARTER K-12 SCHOOLS' ? 'charter' : (r.factype || 'school').replace(/ - PUBLIC$/, '').toLowerCase());
       const top = topCounts(rows.map((r) => ({ k: kind(r) })), 'k', 5);
       const rate = rateHtml(sh, {
-        count: rows.length, per: 10000, what: 'schools', basis: 'kids',
+        count: rows.length, per: 100, what: 'schools', basis: 'kids',
         cityCount: fetchers._schools.then((all) => all.filter((r) => r.latitude).length),
         note: ' <span class="hint small">(under 18, 2020 Census)</span>',
       });
@@ -1037,7 +1037,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       }
       const inAcres = (hits * gx * 111320 * Math.cos((sh.lat * Math.PI) / 180) * gy * 110574) / 4046.86;
       const rate = rateHtml(sh, {
-        count: inAcres, per: 1000, what: 'acres of parkland',
+        count: inAcres, per: 100, what: 'acres of parkland',
         cityCount: cityTotal('parks', async () => { const [c] = await soql('enfh-gkve', { $select: 'sum(acres) as a' }); return Number(c.a); }),
         note: ` <span class="hint small">(${nf.format(Math.round(inAcres))} acres inside the shape)</span>`,
       });
