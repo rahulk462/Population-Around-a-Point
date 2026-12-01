@@ -65,16 +65,111 @@ CITIES = {
         "source": "City of Chicago Data Portal, Building Footprints (year built and storeys)",
         "note": "Chicago's data stops at 2015, and about 45% of buildings have no year.",
     },
+    "amsterdam": {
+        "name": "Amsterdam",
+        "center": [4.8936, 52.3728], "zoom": 15.0,
+        # Dutch national grid (EPSG:28992) box around the city.
+        "dbag": (110000, 476000, 135500, 494500),
+        # The BAG records unknown years as 1005; nothing standing is older than about 1300.
+        "minValid": 1250,
+        "source": "3DBAG (TU Delft) from the Dutch building register BAG (bouwjaar and measured roof height)",
+        "note": "Years are as registered in the BAG; very old buildings often carry a rounded year.",
+    },
 }
+
+DBAG = "https://data.3dbag.nl/latest/"
+DBAG_LIVE = ("Pand in gebruik", "Pand in gebruik (niet ingemeten)", "Verbouwing pand", "Pand buiten gebruik")
+
+
+def fetch_3dbag(city: dict, out: Path, work: Path) -> dict:
+    """Write 3DBAG buildings in the city's box as newline GeoJSON; return stats."""
+    import gzip
+
+    import pyogrio
+    from pyproj import Transformer
+
+    to_wgs = Transformer.from_crs("EPSG:28992", "EPSG:4326", always_xy=True)
+    index = work / "3dbag_tile_index.fgb"
+    if not index.exists():
+        _get(DBAG + "tile_index.fgb", index)
+    x0, y0, x1, y1 = city["dbag"]
+    _, _, _, fields = pyogrio.raw.read(index, bbox=(x0, y0, x1, y1))
+    urls = [u.replace("https://3dbag.fsn1.your-objectstorage.com/", "https://data.3dbag.nl/") for u in fields[2]]
+    log.info("3DBAG: %d tiles", len(urls))
+    years, n, unknown = [], 0, 0
+    with open(out, "w") as f:
+        for i, url in enumerate(urls):
+            tile = work / "3dbag_tile.json.gz"
+            _get(url, tile)
+            d = json.load(gzip.open(tile))
+            (sx, sy, _), (tx, ty, _) = d["transform"]["scale"], d["transform"]["translate"]
+            verts = d["vertices"]
+            for obj in d["CityObjects"].values():
+                if obj.get("type") != "Building":
+                    continue
+                a = obj.get("attributes", {})
+                if a.get("status") not in DBAG_LIVE:
+                    continue
+                geom = next((g for g in obj.get("geometry", []) if str(g.get("lod")) == "0"), None)
+                if not geom:
+                    continue
+                polys = []
+                for surface in geom["boundaries"]:
+                    rings = []
+                    for ring in surface:
+                        xs = [verts[v][0] * sx + tx for v in ring]
+                        ys = [verts[v][1] * sy + ty for v in ring]
+                        lon, lat = to_wgs.transform(xs, ys)
+                        pts = [[round(a_, 7), round(b_, 7)] for a_, b_ in zip(lon, lat)]
+                        pts.append(pts[0])
+                        rings.append(pts)
+                    polys.append(rings)
+                cx = sum(verts[v][0] for v in geom["boundaries"][0][0]) / len(geom["boundaries"][0][0]) * sx + tx
+                cy = sum(verts[v][1] for v in geom["boundaries"][0][0]) / len(geom["boundaries"][0][0]) * sy + ty
+                if not (x0 <= cx <= x1 and y0 <= cy <= y1):
+                    continue
+                y = int(_num(a.get("oorspronkelijkbouwjaar")))
+                if y < city.get("minValid", 1000) or y > 2100:
+                    y = 0
+                h = _num(a.get("b3_h_dak_50p")) - _num(a.get("b3_h_maaiveld"))
+                g = {"type": "MultiPolygon", "coordinates": polys}
+                f.write(json.dumps({"type": "Feature", "geometry": g, "properties": {"y": y, "h": round(max(h, 0.0), 1)}},
+                                   separators=(",", ":")) + "\n")
+                n += 1
+                if y:
+                    years.append(y)
+                else:
+                    unknown += 1
+            tile.unlink()
+            if i % 20 == 0:
+                log.info("  %d/%d tiles, %d buildings", i + 1, len(urls), n)
+    return _stats(years, n, unknown)
+
+
+def _get(url: str, dest: Path) -> None:
+    req = urllib.request.Request(url, headers={"User-Agent": "population-around-a-point build"})
+    for attempt in range(4):
+        try:
+            with urllib.request.urlopen(req, timeout=3600) as r, open(dest, "wb") as f:
+                shutil.copyfileobj(r, f, 1 << 20)
+            return
+        except OSError:
+            if attempt == 3:
+                raise
+
+
+def _stats(years, n, unknown) -> dict:
+    years.sort()
+    return {"count": n, "unknown": unknown, "minYear": years[0], "maxYear": years[-1],
+            # The year by which 1% of dated buildings stood: a sensible start for play.
+            "playFrom": years[len(years) // 100]}
 
 
 def fetch_socrata(city: dict, dest: Path) -> None:
     q = urllib.parse.urlencode({"$select": city["select"], "$limit": 5_000_000})
     url = f"{city['socrata']}?{q}"
     log.info("downloading %s", url)
-    req = urllib.request.Request(url, headers={"User-Agent": "population-around-a-point build"})
-    with urllib.request.urlopen(req, timeout=3600) as r, open(dest, "wb") as f:
-        shutil.copyfileobj(r, f, 1 << 20)
+    _get(url, dest)
 
 
 def to_ndjson(city: dict, raw: Path, out: Path) -> dict:
@@ -89,7 +184,7 @@ def to_ndjson(city: dict, raw: Path, out: Path) -> dict:
             if res is None:
                 continue
             y, h, name = res
-            if y < 1000 or y > 2100:
+            if y < city.get("minValid", 1000) or y > 2100:
                 y = 0
             props = {"y": y, "h": round(max(h, 0.0), 1)}
             if name:
@@ -100,19 +195,19 @@ def to_ndjson(city: dict, raw: Path, out: Path) -> dict:
                 years.append(y)
             else:
                 unknown += 1
-    years.sort()
-    return {"count": n, "unknown": unknown, "minYear": years[0], "maxYear": years[-1],
-            # The year by which 1% of dated buildings stood: a sensible start for play.
-            "playFrom": years[len(years) // 100]}
+    return _stats(years, n, unknown)
 
 
 def build_city(slug: str, out: Path, work: Path) -> dict:
     city = CITIES[slug]
     work.mkdir(parents=True, exist_ok=True)
     raw, nd = work / f"{slug}.geojson", work / f"{slug}.ndjson"
-    fetch_socrata(city, raw)
-    stats = to_ndjson(city, raw, nd)
-    raw.unlink()
+    if "dbag" in city:
+        stats = fetch_3dbag(city, nd, work)
+    else:
+        fetch_socrata(city, raw)
+        stats = to_ndjson(city, raw, nd)
+        raw.unlink()
     dest = out / "buildings" / slug
     if dest.exists():
         shutil.rmtree(dest)
