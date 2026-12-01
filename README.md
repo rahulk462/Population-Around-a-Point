@@ -73,9 +73,13 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
 - **NYC mode**: everything above, opened on Manhattan, plus New York's own
   boundaries (community districts, council districts, 2020 NTAs, school
   districts, elementary school zones; click one for its population) and NYC
-  Open Data inside the circle or shape: recent 311 complaints, public and
-  charter schools (Facilities Database), parks and living trees (Forestry Tree
-  Points), each cited. 311 and trees are counted by NYC Open Data itself
+  Open Data inside the circle, shape or a clicked district, each cited:
+  collisions, subway ridership (data.ny.gov), live Citi Bike, PLUTO land use and
+  building age, HPD violations, affordable housing, DOB permits and new
+  buildings, stormwater flood risk (`site/nyc/flood2050.png`, refresh with
+  `python -m popradius.fetch_nyc_flood`), air quality, restaurant grades, 311,
+  public and charter schools, Wi-Fi and LinkNYC, rodent inspections, parks and
+  living trees. 311 and trees are counted by NYC Open Data itself
   (`within_polygon` with `count(*)` grouped by type), and points are only
   downloaded when the shape is small. Every estimate is shown next to the 2020
   Census count, summed from block populations in `site/nyc/census2020.json`
