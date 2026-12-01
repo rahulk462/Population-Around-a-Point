@@ -1,0 +1,52 @@
+name: Build buildings data
+# 3D building tiles with construction years for the buildings over time view
+# (NYC, Chicago, ...).  Published to the history-data branch next to the
+# population grids.  Run by hand, or when the builder changes.
+on:
+  workflow_dispatch:
+    inputs:
+      cities:
+        description: "Cities to rebuild, separated by spaces (for example: nyc chicago). Leave empty for all."
+        required: false
+        default: ""
+  push:
+    branches: [main]
+    paths: ["popradius/build_buildings.py"]
+permissions:
+  contents: write
+concurrency:
+  group: history-data
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq tippecanoe
+      - name: Start from the last published data
+        run: |
+          mkdir -p history
+          if git fetch --depth 1 origin history-data; then
+            git --work-tree=history checkout FETCH_HEAD -- . && git reset -q
+          fi
+      - name: Build
+        env:
+          CITIES: ${{ github.event.inputs.cities }}
+        run: |
+          if [ -n "$CITIES" ]; then python -m popradius.build_buildings --out history --cities $CITIES
+          else python -m popradius.build_buildings --out history; fi
+      - name: Publish to the history-data branch
+        if: always()
+        run: |
+          cd history
+          # Never publish without the population grids restored above.
+          [ -f buildings/index.json ] && [ -d E2025 ] || exit 1
+          du -sh . buildings
+          git init -q -b history-data
+          git add -A
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -qm "History and buildings data $(date -u +%F)"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" history-data
