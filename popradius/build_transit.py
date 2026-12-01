@@ -297,7 +297,7 @@ def main(argv=None):
     index = {c["slug"]: c for c in json.loads(index_path.read_text())["cities"]} if index_path.exists() else {}
     # Cities never built (or built longest ago) first, so a run stopped at the
     # time limit picks up where the last one left off.
-    cities.sort(key=lambda c: index.get(c["slug"], {}).get("built", ""))
+    cities.sort(key=lambda c: (c["slug"] in index, index.get(c["slug"], {}).get("built", "")))
     failed = []
     for i, city in enumerate(cities):
         try:
