@@ -112,7 +112,10 @@ const SAT_COLOR = '#ffd23f';
 const icon = (cls) => L.divIcon({ className: '', html: `<div class="${cls}"></div>`, iconSize: [16, 16], iconAnchor: [8, 8] });
 
 let estimator = null;
-const ready = new Estimator(new URL('data', document.baseURI).href).init().then((e) => {
+// 100 m data for regions that do not fit on GitHub Pages lives on the
+// repository's fine-data branch (see .github/workflows/fine-data.yml).
+const FINE_DATA = 'https://raw.githubusercontent.com/rahulk462/Population-Around-a-Point/fine-data/';
+const ready = new Estimator(new URL('data', document.baseURI).href, undefined, { extraFine: FINE_DATA }).init().then((e) => {
   estimator = e;
   return e;
 });

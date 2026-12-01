@@ -1,0 +1,63 @@
+name: Build 100 m data
+# 100 m population tiles for every region that does not fit in the GitHub
+# Pages size budget (see popradius/build_fine.py).  Published to the
+# fine-data branch; the site loads them from there for regions its own data
+# lacks.  Resumes from what is already published, so if a run stops at the
+# time limit, run it again to add the rest.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["popradius/build_fine.py"]
+permissions:
+  contents: write
+concurrency:
+  group: fine-data
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Start from the last published data
+        run: |
+          mkdir -p fine
+          if git fetch --depth 1 origin fine-data; then
+            git --work-tree=fine checkout FETCH_HEAD -- . && git reset -q
+          fi
+      - name: Regions already on the site
+        run: curl -fsSL -o pages-3ss.json "https://rahulk462.github.io/Population-Around-a-Point/data/3ss/index.json"
+      - name: Download the 1 km grid and land/water data
+        run: python -m popradius.fetch --data-dir "$RUNNER_TEMP/popdata" base
+      - name: Build (stops after about 4.5 hours; run again to continue)
+        run: |
+          timeout 270m python -m popradius.build_fine --data-dir "$RUNNER_TEMP/popdata" --out fine --skip-index pages-3ss.json || [ $? = 124 ]
+      - name: Publish to the fine-data branch
+        run: |
+          cd fine
+          test -f 3ss/index.json
+          du -sh .
+          git init -q -b fine-data
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          url="https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}"
+          # Push in parts (GitHub refuses pushes over 2 GB), index last.
+          first=1; batch=0
+          for d in 3ss/[0-9]* 3ss/land/[0-9]*; do
+            [ -d "$d" ] || continue
+            git add "$d"
+            batch=$((batch + $(du -sk "$d" | cut -f1)))
+            if [ $batch -gt 400000 ]; then
+              git commit -qm "100 m data (part)"
+              if [ $first = 1 ]; then git push -qf "$url" fine-data; first=0; else git push -q "$url" fine-data; fi
+              batch=0
+            fi
+          done
+          git add -A
+          git commit -qm "100 m data $(date -u +%F)"
+          if [ $first = 1 ]; then git push -qf "$url" fine-data; else git push -q "$url" fine-data; fi

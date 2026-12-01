@@ -12,8 +12,11 @@ const MAX_TILES = { '3ss': 160, '30ss': 160, '5m': 400, '30m': 400 };
 const CACHE_TILES = 600;
 
 export class Estimator {
-  constructor(baseUrl, fetchImpl = (u) => fetch(u)) {
+  // extraFine: another folder with 100 m tiles (3ss/index.json and tiles in
+  // the same layout) for regions the main folder lacks.
+  constructor(baseUrl, fetchImpl = (u) => fetch(u), { extraFine = null } = {}) {
     this.base = baseUrl.replace(/\/$/, '');
+    this.extraFine = extraFine ? extraFine.replace(/\/$/, '') : null;
     this.fetch = fetchImpl;
     this.cache = new Map(); // key -> Promise<Float32Array|null>
   }
@@ -29,6 +32,26 @@ export class Estimator {
       const m = meta.levels[name];
       if (!m) continue;
       const idx = await (await this.fetch(`${this.base}/${name}/index.json`)).json();
+      let extra = null;
+      if (name === '3ss' && this.extraFine) {
+        try {
+          const r = await this.fetch(`${this.extraFine}/3ss/index.json`);
+          if (r.ok) extra = await r.json();
+        } catch (e) { /* the extra 100 m data is optional */ }
+      }
+      if (extra) {
+        // Tiles the main folder has win; the rest load from the extra folder.
+        const own = new Set(idx.tiles), ownLand = new Set(idx.land || []);
+        const extraTiles = new Set(extra.tiles.filter((k) => !own.has(k)));
+        const extraLand = new Set((extra.land || []).filter((k) => !ownLand.has(k)));
+        idx.tiles = [...own, ...extraTiles];
+        idx.land = [...ownLand, ...extraLand];
+        idx.coverage = [...new Set([...(idx.coverage || []), ...(extra.coverage || [])])];
+        idx.land_coverage = [...new Set([...(idx.land_coverage || []), ...(extra.land_coverage || [])])];
+        idx.ghsl = idx.ghsl && idx.ghsl.length ? idx.ghsl : extra.ghsl;
+        this.extraTiles = extraTiles;
+        this.extraLand = extraLand;
+      }
       if (name === '3ss' && !(idx.coverage && idx.coverage.length)) continue;
       this.levels.push({
         name, ...m,
@@ -139,7 +162,8 @@ export class Estimator {
     if (p) { this.cache.delete(key); this.cache.set(key, p); return p; }
     p = (async () => {
       if (!lv.landTiles.has(`${tr}_${tc}`)) return null;
-      const res = await this.fetch(`${this.base}/${lv.name}/land/${tr}/${tc}.bin`);
+      const from = this.extraLand && lv.name === '3ss' && this.extraLand.has(`${tr}_${tc}`) ? this.extraFine : this.base;
+      const res = await this.fetch(`${from}/${lv.name}/land/${tr}/${tc}.bin`);
       if (!res.ok) throw new Error(`could not load land tile ${lv.name}/${tr}/${tc} (${res.status})`);
       const stream = res.body.pipeThrough(new DecompressionStream('deflate'));
       return new Uint8Array(await new Response(stream).arrayBuffer());
@@ -166,7 +190,8 @@ export class Estimator {
 
   async _loadTile(lv, tr, tc) {
     if (!lv.tiles.has(`${tr}_${tc}`)) return null;
-    const res = await this.fetch(`${this.base}/${lv.name}/${tr}/${tc}.bin`);
+    const from = this.extraTiles && lv.name === '3ss' && this.extraTiles.has(`${tr}_${tc}`) ? this.extraFine : this.base;
+    const res = await this.fetch(`${from}/${lv.name}/${tr}/${tc}.bin`);
     if (!res.ok) throw new Error(`could not load data tile ${lv.name}/${tr}/${tc} (${res.status})`);
     const stream = res.body.pipeThrough(new DecompressionStream('deflate'));
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
