@@ -385,3 +385,30 @@ body.nyc .nyc-panel, body.nyc .history { display: block; }
 .nyc-rate-none { font-size: 13px; color: var(--muted); }
 .nyc-rate-city { display: block; font-size: 13px; color: var(--muted); margin-top: 3px; }
 .nyc-hi, .nyc-lo { color: var(--accent); font-weight: 600; }
+/* NYC mode: circles around addresses, CSV download */
+.nyc-addr-form { display: flex; gap: 6px; }
+.nyc-addr-form input { flex: 1; min-width: 0; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; font: inherit; font-size: 14px; }
+.nyc-addr-form button, .nyc-csv button { padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--accent-soft); color: inherit; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; }
+.nyc-csv button:disabled { opacity: 0.6; cursor: wait; }
+.nyc-addr-sugg { display: grid; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: var(--field); }
+.nyc-addr-sugg button { text-align: left; padding: 6px 8px; border: 0; border-bottom: 1px solid var(--line); background: none; color: inherit; font: inherit; font-size: 13.5px; cursor: pointer; }
+.nyc-addr-sugg[hidden] { display: none; }
+.nyc-addr-sugg button:last-child { border-bottom: 0; }
+.nyc-addr-sugg button:hover, .nyc-addr-sugg button.active { background: var(--accent-soft); }
+.nyc-addr-radius { margin-top: 8px; }
+.nyc-addr-radius input { width: 70px; padding: 5px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--field); color: inherit; font: inherit; }
+.nyc-addr-radius select { flex: 0 0 auto; }
+.nyc-addr-wrap { overflow-x: auto; }
+.nyc-addr-table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 6px; }
+.nyc-addr-table th { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: right; padding: 4px; vertical-align: bottom; }
+.nyc-addr-table th:nth-child(2) { text-align: left; }
+.nyc-addr-table td { padding: 5px 4px; border-top: 1px solid var(--line); text-align: right; vertical-align: top; font-variant-numeric: tabular-nums; }
+.nyc-addr-table td:nth-child(2) { text-align: left; }
+.nyc-addr-table tfoot td { font-weight: 600; }
+.nyc-addr-go { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.nyc-addr-go:hover { text-decoration: underline; }
+.nyc-addr-rm { padding: 0 4px; border: 0; background: none; color: var(--muted); font-size: 16px; line-height: 1; cursor: pointer; }
+.nyc-addr-pin { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.4); color: #fff; font: 700 12px/1 system-ui, sans-serif; box-sizing: border-box; }
+.nyc-addr-pin.small { width: 18px; height: 18px; font-size: 10.5px; border-width: 1.5px; vertical-align: -3px; }
+.nyc-addr-detail { border-left: 3px solid; padding-left: 8px; margin: 10px 0; }
+.nyc-addr-detail .nyc-group { text-transform: none; letter-spacing: 0; font-size: 13px; color: inherit; }

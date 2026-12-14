@@ -778,6 +778,7 @@ directions = setupDirections({ map, panel: $('directions-slot') });
 nyc = setupNYC({
   map, panel: $('nyc-slot'), ready,
   onArea: setNycArea,
+  getCircle: () => (popOn && !nycArea && state.mode === 'circle' ? { lat: state.centre.lat, lon: state.centre.lng, radiusKm: state.radiusKm } : null),
   getRing: () => {
     if (!popOn) return null;
     if (state.mode === 'circle') return geodesicCircle(state.centre.lat, state.centre.lng, state.radiusKm, 180);

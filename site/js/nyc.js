@@ -10,6 +10,8 @@
 // map.  Population estimates are compared with the 2020 Census, summed from
 // block counts (site/nyc/census2020.json, popradius/fetch_nyc_census.py).
 
+import { geodesicCircle } from './geometry.js';
+
 const L = window.L;
 const SOCRATA = 'https://data.cityofnewyork.us/resource/';
 const DATASET = 'https://data.cityofnewyork.us/d/';
@@ -73,6 +75,11 @@ const ago = (days) => new Date(Date.now() - days * 864e5).toISOString().slice(0,
 const sumOf = (rows, k) => rows.reduce((a, r) => a + (Number(r[k]) || 0), 0);
 // Points are drawn only when the shape holds at most this many.
 const MAX_POINTS = 5000;
+// Circles around typed-in addresses: at most this many at once.
+const MAX_ADDRS = 10;
+const ADDR_COLOURS = ['#e03131', '#1971c2', '#2f9e44', '#f08c00', '#9c36b5', '#0c8599', '#c2255c', '#5c940d', '#495057', '#e8590c'];
+// NYC Planning's geocoder for city addresses (Pelias, from PAD).
+const GEOSEARCH = 'https://geosearch.planninglabs.nyc/v2/';
 
 // 2020 Census block populations as [lon, lat, pop, ...], loaded once.
 let censusP = null;
@@ -362,7 +369,7 @@ function blockCds() {
   return blockCdP;
 }
 
-export function setupNYC({ map, panel, ready, getRing, onArea }) {
+export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
   const section = document.createElement('section');
   section.className = 'nyc-panel';
   section.id = 'nyc-section';
@@ -373,6 +380,16 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       <h3>Your circle or shape</h3>
       <div class="nyc-compare" id="nyc-compare"><p class="hint small">Loading…</p></div>
     </div>
+    <h3>Circles around addresses</h3>
+    <p class="hint small">Type a New York City address and pick it from the list to draw a circle around it. Add as many as ${MAX_ADDRS} to compare them: each gets its own row, with its population and the Open Data layer you pick below.</p>
+    <form class="nyc-addr-form" id="nyc-addr-form" autocomplete="off">
+      <input id="nyc-addr" type="search" placeholder="e.g. 350 5th Ave, Manhattan" aria-label="Street address" aria-autocomplete="list" aria-controls="nyc-addr-sugg">
+      <button type="submit">Add</button>
+    </form>
+    <div class="nyc-addr-sugg" id="nyc-addr-sugg" role="listbox" hidden></div>
+    <label class="nyc-select nyc-addr-radius">Radius of each circle <input id="nyc-addr-r" type="number" min="0.05" max="9" step="0.05" value="0.5"> <select id="nyc-addr-unit"><option value="mi">miles</option><option value="km">km</option></select></label>
+    <p class="hint small" id="nyc-addr-hint"></p>
+    <p class="hint small" id="nyc-addr-jump" hidden><a href="#nyc-addr-title">See the addresses compared ↓</a></p>
     <h3>Boundaries</h3>
     <label class="nyc-select">Show <select id="nyc-boundary">
       <option value="">None</option>
@@ -385,7 +402,14 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       <label><input type="radio" name="nyc-layer" value="" checked> None</label>
       ${[...new Set(LAYERS.map((l) => l.group))].map((g) => `<div class="nyc-group">${esc(g)}</div>${LAYERS.filter((l) => l.group === g).map((l) => `<label><input type="radio" name="nyc-layer" data-layer="${l.id}" value="${l.id}"> <span class="dir-dot" style="background:${l.colour}"></span>${esc(l.label)}</label>`).join('')}`).join('')}
     </div>
-    <div class="nyc-out" id="nyc-out"></div>`;
+    <div class="nyc-out" id="nyc-out"></div>
+    <h3 id="nyc-addr-title" hidden>Your addresses</h3>
+    <div id="nyc-addr-out"></div>
+    <h3>Download</h3>
+    <div class="nyc-csv">
+      <button type="button" id="nyc-csv">Download CSV</button>
+      <p class="hint small" id="nyc-csv-hint">Everything loaded so far, for your circle, shape or district and for each address: one row per number, each naming its source, the dataset ID and link, and when it was pulled.</p>
+    </div>`;
   panel.append(section);
   const $ = (id) => section.querySelector(`#${id}`);
 
@@ -398,12 +422,15 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   dotPane.style.zIndex = 450;
   dotPane.style.pointerEvents = 'none';
   const renderer = L.canvas({ padding: 0.3, pane: 'nycDots' });
-  let hoverPts = []; // [{ latlng, tip, rad }]
+  let hoverPts = []; // [{ latlng, html, rad }]
+  // Dots of the circles around typed-in addresses, one list per address.
+  const addrs = [];
+  const allHover = () => (addrs.length ? hoverPts.concat(...addrs.map((a) => a.hover || [])) : hoverPts);
   const hoverTip = L.tooltip({ direction: 'top', offset: [0, -6], className: 'nyc-hover' });
   let hoverFrame = 0, lastMove = null;
   function hoverAt(cp) {
     let best = null, bd = Infinity;
-    for (const p of hoverPts) {
+    for (const p of allHover()) {
       const q = map.latLngToContainerPoint(p.latlng);
       const d = Math.hypot(q.x - cp.x, q.y - cp.y);
       if (d < bd && d <= p.rad + 5) { bd = d; best = p; }
@@ -417,13 +444,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   }
   const mapEl = map.getContainer();
   mapEl.addEventListener('mousemove', (ev) => {
-    if (!on || !hoverPts.length) return;
+    if (!on || !allHover().length) return;
     lastMove = map.mouseEventToContainerPoint(ev);
     if (!hoverFrame) hoverFrame = requestAnimationFrame(() => { hoverFrame = 0; if (lastMove) hoverAt(lastMove); });
   });
   mapEl.addEventListener('mouseleave', () => { lastMove = null; if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip); });
   // Touch screens have no hover: a tap near a dot shows it instead.
-  mapEl.addEventListener('pointerup', (ev) => { if (on && hoverPts.length && ev.pointerType !== 'mouse') hoverAt(map.mouseEventToContainerPoint(ev)); });
+  mapEl.addEventListener('pointerup', (ev) => { if (on && allHover().length && ev.pointerType !== 'mouse') hoverAt(map.mouseEventToContainerPoint(ev)); });
   map.on('zoomstart movestart', () => { if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip); });
 
   // The city limits (the five boroughs, water areas included), always shown.
@@ -521,7 +548,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     box.innerHTML = `<strong>${esc(b.name(f.properties))}</strong><br>Counting people…`;
     const g = f.geometry;
     const polys = g.type === 'Polygon' ? [g.coordinates] : g.coordinates;
-    setArea({ name: b.name(f.properties), polys, feature: f });
+    setArea({ name: b.name(f.properties), polys, feature: f, boundary: b });
     try {
       const e = await ready;
       let pop = 0, area = 0, land = 0, landKnown = true;
@@ -562,13 +589,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
 
   // The shape as a ring, plus the circle around it (centre and radius in m).
   function shapeInfo() {
-    let polys;
-    if (area) polys = area.polys;
-    else {
-      const ring = getRing();
-      if (!ring || ring.length < 3) return null;
-      polys = [[ring]];
-    }
+    if (area) return shapeOf(area.polys);
+    const ring = getRing();
+    if (!ring || ring.length < 3) return null;
+    return shapeOf([[ring]]);
+  }
+  // Any polygons (lists of [lon, lat] rings) as a shape the fetchers take.
+  function shapeOf(polys) {
     let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity;
     for (const rings of polys) for (const [x, y] of rings[0]) { if (x < w) w = x; if (x > e) e = x; if (y < s) s = y; if (y > n) n = y; }
     const lat = (s + n) / 2, lon = (w + e) / 2;
@@ -627,11 +654,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const denom = basis === 'kids' ? people.kids : people.pop;
       const cityDenom = basis === 'kids' ? census.kids : census.total;
       const who = basis === 'kids' ? 'children' : 'residents';
-      if (denom < 200) return `<div class="nyc-rate nyc-rate-none">Too few ${who} here for a per-person rate (${nf.format(denom)} in the 2020 Census).</div>`;
+      const data = { count, per, what, who, denom, rate: null, city: null };
+      if (denom < 200) return { data, html: `<div class="nyc-rate nyc-rate-none">Too few ${who} here for a per-person rate (${nf.format(denom)} in the 2020 Census).</div>` };
       const r = (count / denom) * per, c = city != null && cityDenom ? (Number(city) / cityDenom) * per : null;
-      return `<div class="nyc-rate"><strong>${fmtRate(r)}</strong> ${what} per ${nf.format(per)} ${who}${note}${c ? `<span class="nyc-rate-city">city: ${fmtRate(c)} · ${vsCity(r, c)}</span>` : ''}</div>`;
+      Object.assign(data, { rate: r, city: c });
+      return { data, html: `<div class="nyc-rate"><strong>${fmtRate(r)}</strong> ${what} per ${nf.format(per)} ${who}${note}${c ? `<span class="nyc-rate-city">city: ${fmtRate(c)} · ${vsCity(r, c)}</span>` : ''}</div>` };
     } catch {
-      return '';
+      return { html: '' };
     }
   }
 
@@ -843,17 +872,19 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       const wet = nuis + deep + tide;
       const land = p.landKm2 || p.areaKm2;
       const [W, S, E, N] = fl.meta.bounds;
-      let rate = '';
+      let rate = '', rateData = null;
       try {
         const [people, census] = await Promise.all([sh.people(), loadCensus()]);
         if (people.pop >= 200) {
           const here = floodPeople(fl, census.pts, census.stride, people.blocks) / people.pop * 100;
           const city = await cityTotal('flood', async () => floodPeople(fl, census.pts, census.stride, null) / census.total * 100);
+          rateData = { count: null, per: 100, what: '% of residents on blocks with flooding at or near their centre', who: 'residents', denom: people.pop, rate: here, city, unit: '%' };
           rate = `<div class="nyc-rate"><strong>${here.toFixed(here < 10 ? 1 : 0)}%</strong> of residents live on blocks with flooding at or near their centre<span class="nyc-rate-city">city: ${city.toFixed(1)}% · ${vsCity(here, city)}</span></div>`;
         }
       } catch { /* the rest still shows */ }
       return {
         rate,
+        rateData,
         overlay: () => L.imageOverlay('nyc/flood2050.png', [[S, W], [N, E]], { opacity: 0.8, interactive: false, className: 'nyc-flood' }),
         html: `<strong>${pct(wet, land)}</strong> of the land (${wet.toFixed(2)} km²) floods in a moderate storm (2.13 inches of rain an hour) with 2050 sea levels: ${nuis.toFixed(2)} km² of nuisance flooding (4 in to 1 ft, light blue), ${deep.toFixed(2)} km² deep and contiguous (over 1 ft, dark blue) and ${tide.toFixed(2)} km² from future high tides (purple).`,
         source: `${cite('9i7c-xyvv', 'NYC Stormwater Flood Maps')} (Mayor's Office of Climate and Environmental Justice)`,
@@ -1092,25 +1123,29 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
   }
 
   function draw(l) {
-    const g = groups[l.id];
+    const h = paint(groups[l.id], l, results[l.id]);
+    if (h) hoverPts = h;
+  }
+  // A layer's answer on the map, into group g; gives the dots for hovering.
+  function paint(g, l, r, { overlay = true } = {}) {
     g.clearLayers();
-    const r = results[l.id];
-    if (!r || r.error) return;
+    if (!r || r.error) return null;
     if (r.geojson) {
       L.geoJSON(r.geojson, {
         style: { color: l.colour, weight: 1, fillColor: l.colour, fillOpacity: 0.3 },
         onEachFeature: (f, layer) => layer.bindTooltip(esc(f.properties.signname || 'Park'), { sticky: true }),
       }).addTo(g);
     }
-    if (r.overlay) r.overlay().addTo(g);
+    if (r.overlay && overlay) r.overlay().addTo(g);
     const radius = r.pts && r.pts.length > 2000 ? 2.5 : 3.5;
-    hoverPts = [];
+    const hover = [];
     for (const p of r.pts || []) {
       const rad = p.size || radius;
       const latlng = L.latLng(p.lat, p.lon);
       L.circleMarker(latlng, { renderer, radius: rad, stroke: rad > 2, color: '#fff', weight: 0.8, fillColor: p.colour || l.colour, fillOpacity: 0.9, interactive: false }).addTo(g);
-      hoverPts.push({ latlng, rad, html: `<span class="dir-dot" style="background:${p.colour || l.colour}"></span> ${esc(p.tip)}` });
+      hover.push({ latlng, rad, html: `<span class="dir-dot" style="background:${p.colour || l.colour}"></span> ${esc(p.tip)}` });
     }
+    return hover;
   }
 
   async function refreshData() {
@@ -1131,12 +1166,13 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
         const r = await fetchers[l.id](sh);
         if (t !== dataToken) return;
         r.key = sh.wkt;
+        r.fetchedAt = new Date().toISOString();
         results[l.id] = r;
         // The headline rate can wait on a citywide count; show the rest first.
         if (r.rate && typeof r.rate.then === 'function') {
           const p = r.rate;
           r.rate = '';
-          p.then((h) => { r.rate = h; if (results[l.id] === r) render(); });
+          r.ratePending = p.then((h) => { r.rate = h.html; r.rateData = h.data; if (results[l.id] === r) render(); });
         }
       } catch (err) {
         if (t !== dataToken) return;
@@ -1154,6 +1190,7 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       lastLayer = box.value || null;
       recent = recent.filter((id) => id !== lastLayer);
       refreshData();
+      refreshAddrs();
     });
   }
 
@@ -1179,15 +1216,356 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
     }
   }
 
+  // ---- Circles around addresses ---------------------------------------------
+  // Each address gets its own circle (all the same radius), its own 2020
+  // Census and 2025 estimate, and the picked Open Data layer.
+  let addrToken = 0, addrRKm = null;
+  const MI = 1.609344;
+  function addrRadiusKm() {
+    const v = parseFloat($('nyc-addr-r').value);
+    if (!(v > 0)) return 0.5 * MI;
+    return Math.min(Math.max(v * ($('nyc-addr-unit').value === 'mi' ? MI : 1), 0.02), 15);
+  }
+  const radiusText = (km) => `${+(km / MI).toFixed(2)} mi (${+km.toFixed(2)} km)`;
+  const addrHint = (t) => { $('nyc-addr-hint').textContent = t; };
+
+  async function geosearch(text, kind = 'autocomplete') {
+    const res = await fetch(`${GEOSEARCH}${kind}?text=${encodeURIComponent(text)}`);
+    if (!res.ok) throw new Error(`NYC GeoSearch did not answer (${res.status})`);
+    const gj = await res.json();
+    const seen = new Set();
+    return (gj.features || []).filter((f) => f.geometry && f.geometry.coordinates).map((f) => {
+      const p = f.properties || {};
+      return {
+        name: p.name || p.label, label: p.label || p.name, borough: p.borough || '', zip: p.postalcode || '',
+        bbl: (p.addendum && p.addendum.pad && p.addendum.pad.bbl) || '', lon: Number(f.geometry.coordinates[0]), lat: Number(f.geometry.coordinates[1]),
+      };
+    }).filter((g) => { const k = `${g.name}|${g.borough}`; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 6);
+  }
+  const addrName = (g) => `${g.name}${g.borough ? `, ${g.borough}` : ''}${g.zip ? ` ${g.zip}` : ''}`;
+
+  // Suggestions under the box while typing.
+  let sugg = [], suggToken = 0, suggTimer = null, suggIdx = -1;
+  function showSugg(list) {
+    sugg = list;
+    suggIdx = -1;
+    const box = $('nyc-addr-sugg');
+    box.hidden = !list.length;
+    box.innerHTML = list.map((g, i) => `<button type="button" role="option" data-i="${i}">${esc(addrName(g))}</button>`).join('');
+  }
+  $('nyc-addr').addEventListener('input', () => {
+    clearTimeout(suggTimer);
+    const text = $('nyc-addr').value.trim();
+    if (text.length < 3) { showSugg([]); return; }
+    suggTimer = setTimeout(async () => {
+      const t = ++suggToken;
+      try { const list = await geosearch(text); if (t === suggToken) showSugg(list); } catch { if (t === suggToken) showSugg([]); }
+    }, 250);
+  });
+  $('nyc-addr').addEventListener('keydown', (ev) => {
+    if (!sugg.length || (ev.key !== 'ArrowDown' && ev.key !== 'ArrowUp' && ev.key !== 'Escape')) return;
+    ev.preventDefault();
+    if (ev.key === 'Escape') { showSugg([]); return; }
+    suggIdx = ev.key === 'ArrowDown' ? Math.min(suggIdx + 1, sugg.length - 1) : Math.max(suggIdx - 1, -1);
+    $('nyc-addr-sugg').querySelectorAll('button').forEach((b, i) => b.classList.toggle('active', i === suggIdx));
+  });
+  $('nyc-addr-sugg').addEventListener('mousedown', (ev) => ev.preventDefault()); // keep focus in the box
+  $('nyc-addr-sugg').addEventListener('click', (ev) => {
+    const b = ev.target.closest('button[data-i]');
+    if (b) addAddress(sugg[Number(b.dataset.i)]);
+  });
+  $('nyc-addr-form').addEventListener('submit', async (ev) => {
+    ev.preventDefault();
+    const text = $('nyc-addr').value.trim();
+    if (!text) return;
+    if (sugg.length) { addAddress(sugg[Math.max(0, suggIdx)]); return; }
+    // "40.75, -73.98" works too.
+    const ll = text.match(/^\s*(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)\s*$/);
+    if (ll) { addAddress({ name: `${ll[1]}, ${ll[2]}`, label: text, borough: '', zip: '', bbl: '', lat: Number(ll[1]), lon: Number(ll[2]) }); return; }
+    addrHint('Looking it up…');
+    try {
+      const [g] = await geosearch(text, 'search');
+      if (g) addAddress(g); else addrHint(`NYC GeoSearch found no address for "${text}". Try a house number and street, with the borough.`);
+    } catch (err) { addrHint(`${err.message}; try again in a moment.`); }
+  });
+
+  function addAddress(g) {
+    showSugg([]);
+    if (!g) return;
+    if (addrs.length >= MAX_ADDRS) { addrHint(`Up to ${MAX_ADDRS} addresses at once; remove one first.`); return; }
+    if (addrs.some((a) => Math.abs(a.lat - g.lat) < 1e-6 && Math.abs(a.lon - g.lon) < 1e-6)) { addrHint(`${addrName(g)} is already on the map.`); return; }
+    const colour = ADDR_COLOURS.find((c) => !addrs.some((a) => a.colour === c)) || ADDR_COLOURS[addrs.length % ADDR_COLOURS.length];
+    const a = { ...g, colour, layer: L.layerGroup(), dots: L.layerGroup(), results: {}, hover: [], stats: null };
+    addrs.push(a);
+    $('nyc-addr').value = '';
+    addrHint('');
+    buildAddr(a);
+    if (on) { a.layer.addTo(map); a.dots.addTo(map); }
+    fitAddrs();
+    refreshAddrs();
+  }
+  function removeAddress(i) {
+    const [a] = addrs.splice(i, 1);
+    if (!a) return;
+    map.removeLayer(a.layer); map.removeLayer(a.dots);
+    addrs.forEach(buildIcon);
+    refreshAddrs();
+  }
+  // The circle and numbered pin of an address, for the current radius.
+  function buildAddr(a) {
+    const km = addrRadiusKm();
+    addrRKm = km;
+    a.rKm = km;
+    const ring = geodesicCircle(a.lat, a.lon, km, 180);
+    a.sh = shapeOf([[ring]]);
+    a.layer.clearLayers();
+    L.polygon(ring.map(([x, y]) => [y, x]), { interactive: false, color: a.colour, weight: 2.5, dashArray: '6 4', fillColor: a.colour, fillOpacity: 0.07 }).addTo(a.layer);
+    a.pin = L.marker([a.lat, a.lon], { keyboard: false, title: addrName(a) }).addTo(a.layer);
+    buildIcon(a);
+  }
+  function buildIcon(a) {
+    const n = addrs.indexOf(a) + 1;
+    a.pin.setIcon(L.divIcon({ className: '', html: `<span class="nyc-addr-pin" style="background:${a.colour}">${n}</span>`, iconSize: [22, 22], iconAnchor: [11, 11] }));
+  }
+  function fitAddrs() {
+    if (!on || !addrs.length) return;
+    const b = L.latLngBounds([]);
+    for (const a of addrs) for (const l of a.layer.getLayers()) if (l.getBounds) b.extend(l.getBounds());
+    if (b.isValid()) map.fitBounds(b, { padding: [30, 30], maxZoom: 16 });
+  }
+  function radiusChanged() {
+    if (Math.abs(addrRadiusKm() - (addrRKm ?? -1)) < 1e-9) return;
+    addrs.forEach(buildAddr);
+    addrRKm = addrRadiusKm();
+    refreshAddrs();
+  }
+  $('nyc-addr-r').addEventListener('change', radiusChanged);
+  $('nyc-addr-unit').addEventListener('change', () => {
+    // Keep the same circle, written in the other unit.
+    const km = addrRKm ?? 0.5 * MI;
+    $('nyc-addr-r').value = +(($('nyc-addr-unit').value === 'mi' ? km / MI : km)).toFixed(2);
+  });
+
+  // Run jobs a few at a time so NYC Open Data is not asked too much at once.
+  async function pool(jobs, n) {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (next < jobs.length) await jobs[next++](); }));
+  }
+  async function addrStats(a) {
+    const sh = a.sh;
+    if (a.stats && a.stats.key === sh.wkt) return a.stats;
+    // The Census count and the estimate can each fail on their own.
+    const [p, c] = await Promise.all([sh.pop().catch(() => null), sh.people().catch(() => null)]);
+    const st = { key: sh.wkt, est: p ? p.population : NaN, areaKm2: p && p.areaKm2, landKm2: p && p.landKm2, pop: c ? c.pop : NaN, kids: c && c.kids };
+    if (a.sh === sh) a.stats = st;
+    return st;
+  }
+  async function refreshAddrs() {
+    const t = ++addrToken;
+    renderAddrs();
+    if (!on) return;
+    const l = active()[0] || null;
+    await pool(addrs.map((a) => async () => {
+      if (t !== addrToken) return;
+      if (!a.stats || a.stats.key !== a.sh.wkt) { await addrStats(a); if (t === addrToken) renderAddrs(); }
+      if (!l) { a.dots.clearLayers(); a.hover = []; return; }
+      let r = a.results[l.id];
+      if (!r || r.key !== a.sh.wkt || r.error) {
+        delete a.results[l.id];
+        a.dots.clearLayers(); a.hover = [];
+        const sh = a.sh;
+        try {
+          r = await fetchers[l.id](sh);
+          r.key = sh.wkt;
+          r.fetchedAt = new Date().toISOString();
+          if (r.rate && typeof r.rate.then === 'function') {
+            const p = r.rate;
+            r.rate = '';
+            r.ratePending = p.then((h) => { r.rate = h.html; r.rateData = h.data; renderAddrs(); });
+          }
+        } catch (err) {
+          r = { key: sh.wkt, error: `Could not load: ${err.message}.` };
+        }
+        if (a.sh !== sh || !addrs.includes(a)) return;
+        a.results[l.id] = r;
+      }
+      if (t !== addrToken) return;
+      // The flood map is citywide: draw it once, with the main shape's layer.
+      a.hover = paint(a.dots, l, r, { overlay: !(results[l.id] && map.hasLayer(groups[l.id])) && a === addrs.find((x) => x.results[l.id]) }) || [];
+      renderAddrs();
+    }), 3);
+  }
+
+  function renderAddrs() {
+    const out = $('nyc-addr-out');
+    $('nyc-addr-title').hidden = $('nyc-addr-jump').hidden = !addrs.length;
+    if (!addrs.length) { out.innerHTML = ''; return; }
+    const l = active()[0] || null;
+    const rs = l ? addrs.map((a) => a.results[l.id]).filter((r) => r && !r.error && r.key) : [];
+    const rd = rs.map((r) => r.rateData).find((d) => d && d.what);
+    const rateCol = l && rd ? (rd.unit === '%' ? '% of residents on flooding blocks' : `${rd.what} per ${nf.format(rd.per)} ${rd.who}`) : null;
+    const cityRate = rd && rd.city != null ? rd.city : null;
+    const rows = addrs.map((a, i) => {
+      const st = a.stats && a.stats.key === a.sh.wkt ? a.stats : null;
+      const r = l && a.results[l.id];
+      const rateCell = !l ? '' : `<td>${!r ? '…' : r.error ? '–' : r.rateData ? (r.rateData.rate == null ? '<span class="hint small">too few</span>' : `${fmtRate(r.rateData.rate)}${r.rateData.unit || ''}`) : r.ratePending ? '…' : '–'}</td>`;
+      return `<tr>
+        <td><span class="nyc-addr-pin" style="background:${a.colour}">${i + 1}</span></td>
+        <td><button type="button" class="nyc-addr-go" data-go="${i}">${esc(a.name)}</button>${a.borough || a.zip ? `<br><span class="hint small">${esc([a.borough, a.zip].filter(Boolean).join(' '))}</span>` : ''}</td>
+        <td>${!st ? '…' : Number.isNaN(st.pop) ? '–' : nf.format(st.pop)}</td>
+        <td>${!st ? '…' : Number.isNaN(st.est) ? '–' : nf.format(Math.round(st.est / 10) * 10)}</td>
+        ${rateCell}
+        <td><button type="button" class="nyc-addr-rm" data-rm="${i}" title="Remove this address" aria-label="Remove ${esc(a.name)}">×</button></td>
+      </tr>`;
+    }).join('');
+    const details = l ? addrs.map((a, i) => {
+      const r = a.results[l.id];
+      if (!r) return `<p class="nyc-line"><span class="nyc-addr-pin small" style="background:${a.colour}">${i + 1}</span> Loading…</p>`;
+      return `<div class="nyc-addr-detail" style="border-color:${a.colour}"><div class="nyc-group"><span class="nyc-addr-pin small" style="background:${a.colour}">${i + 1}</span> ${esc(a.name)}</div>${r.error ? `<p class="nyc-line">${esc(r.error)}</p>` : `${r.rate || ''}<p class="nyc-line">${r.html}</p>`}</div>`;
+    }).join('') : '';
+    const src = rs[0] ? `<p class="hint small">Source: ${rs[0].publisher || 'NYC Open Data'}, ${rs[0].source}.</p>` : '';
+    out.innerHTML = `<div class="nyc-addr-wrap"><table class="nyc-addr-table">
+        <thead><tr><th></th><th>Address</th><th title="2020 Census, blocks whose centre is inside">People, 2020 Census</th><th title="GHS-POP 2025, 100 m grid">2025 estimate</th>${l ? `<th>${esc(rateCol || l.label)}</th>` : ''}<th></th></tr></thead>
+        <tbody>${rows}</tbody>
+        ${cityRate != null ? `<tfoot><tr><td></td><td colspan="3">Whole city</td><td>${fmtRate(cityRate)}${rd.unit || ''}</td><td></td></tr></tfoot>` : ''}
+      </table></div>
+      <p class="hint small">Circles of ${radiusText(addrRKm ?? addrRadiusKm())} around each address. Addresses: <a href="https://geosearch.planninglabs.nyc/" target="_blank" rel="noopener">NYC GeoSearch</a> (NYC Planning). Census: ${CENSUS_CITE}. Estimate: GHS-POP 2025 (European Commission JRC).${l ? '' : ' Pick an Open Data layer below to compare the addresses on it.'}</p>
+      ${details}${src}`;
+  }
+  $('nyc-addr-out').addEventListener('click', (ev) => {
+    const rm = ev.target.closest('[data-rm]');
+    if (rm) { removeAddress(Number(rm.dataset.rm)); return; }
+    const go = ev.target.closest('[data-go]');
+    if (go) { const a = addrs[Number(go.dataset.go)]; if (a) map.fitBounds(a.layer.getLayers()[0].getBounds(), { padding: [30, 30] }); }
+  });
+
+  // ---- CSV download -----------------------------------------------------------
+  // Long format: one row per number, every row naming where it came from.
+  const CSV_COLS = ['location_number', 'location_type', 'location', 'location_source', 'borough', 'zip_code', 'bbl', 'latitude', 'longitude', 'radius_miles', 'radius_km', 'area_km2',
+    'layer', 'measure', 'value', 'unit', 'city_value', 'details', 'source', 'source_publisher', 'source_dataset_ids', 'source_urls', 'retrieved_at', 'notes'];
+  const csvCell = (v) => {
+    if (v == null) return '';
+    const t = typeof v === 'number' ? (Number.isFinite(v) ? String(+v.toPrecision(6)) : '') : String(v);
+    return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+  };
+  const textOf = (html) => {
+    const d = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
+    return d.body.textContent.replace(/\s+/g, ' ').trim();
+  };
+  // The datasets cited in a source line: names, links and Open Data IDs.
+  function sourcesOf(html) {
+    const d = new DOMParser().parseFromString(`<div>${html || ''}</div>`, 'text/html');
+    const links = [...d.querySelectorAll('a[href]')].map((a) => ({ name: a.textContent.trim(), url: a.getAttribute('href') }));
+    return {
+      text: d.body.textContent.replace(/\s+/g, ' ').trim(),
+      urls: links.map((x) => x.url),
+      ids: links.map((x) => (x.url.match(/\/d\/([a-z0-9]{4}-[a-z0-9]{4})/) || [])[1]).filter(Boolean),
+    };
+  }
+  const GHS = {
+    source: 'GHS-POP R2023A, 2025 epoch, 100 m grid (Global Human Settlement Layer)', source_publisher: 'European Commission Joint Research Centre',
+    source_urls: 'https://human-settlement.emergency.copernicus.eu/ghs_pop2023.php',
+  };
+  const CENSUS = {
+    source: '2020 Census Redistricting Data (P.L. 94-171), block level: P1 total population, P3 18 and over', source_publisher: 'US Census Bureau',
+    source_dataset_ids: 'P.L. 94-171 (P1_001N, P3_001N); TIGER/Line 2020 tabulation blocks',
+    source_urls: 'https://www2.census.gov/programs-surveys/decennial/2020/data/01-Redistricting_File--PL_94-171/New_York/',
+  };
+  async function csvRowsFor(loc, sh, res, pulled) {
+    const out = [];
+    const base = loc;
+    const add = (o) => out.push({ ...base, ...o });
+    try {
+      const p = await sh.pop();
+      base.area_km2 = p.areaKm2;
+      add({ layer: 'Population', measure: 'Population, 2025 estimate', value: Math.round(p.population), unit: 'people', ...GHS, retrieved_at: pulled,
+        notes: 'Modelled from satellite imagery; summed in the browser over the 100 m cells inside the shape.' });
+      add({ layer: 'Population', measure: 'Land area', value: p.landKm2, unit: 'km²', source: 'GHS-LAND (Global Human Settlement Layer)', source_publisher: 'European Commission Joint Research Centre',
+        source_urls: 'https://human-settlement.emergency.copernicus.eu/download.php?ds=land', retrieved_at: pulled, notes: 'Water left out.' });
+    } catch (err) {
+      add({ layer: 'Population', measure: 'Population, 2025 estimate', ...GHS, notes: `Could not count: ${err.message}` });
+    }
+    try {
+      const c = await sh.people();
+      add({ layer: 'Population', measure: 'Residents, 2020 Census', value: c.pop, unit: 'people', ...CENSUS, retrieved_at: pulled,
+        notes: 'Sum of the census blocks whose interior point is inside the shape (parts outside the five boroughs are not counted).' });
+      add({ layer: 'Population', measure: 'Residents under 18, 2020 Census', value: c.kids, unit: 'people', ...CENSUS, retrieved_at: pulled,
+        notes: 'P1 total minus P3 18 and over, summed for blocks whose interior point is inside the shape.' });
+    } catch (err) {
+      add({ layer: 'Population', measure: 'Residents, 2020 Census', ...CENSUS, notes: `Could not count: ${err.message}` });
+    }
+    for (const l of LAYERS) {
+      const r = res[l.id];
+      if (!r || r.error || r.key !== sh.wkt) continue;
+      const s = sourcesOf(r.source);
+      const src = { source: s.text, source_publisher: r.publisher || 'NYC Open Data', source_dataset_ids: s.ids.join(' | '), source_urls: s.urls.join(' | '), retrieved_at: r.fetchedAt || pulled };
+      const d = r.rateData;
+      if (d && d.rate != null) {
+        add({ layer: l.label, measure: d.unit === '%' ? d.what : `${d.what} per ${d.per} ${d.who}`, value: d.rate, unit: d.unit === '%' ? '%' : `per ${d.per} ${d.who}`, city_value: d.city, ...src,
+          notes: `Per-person rate. Denominator: ${nf.format(d.denom)} ${d.who === 'children' ? 'residents under 18' : 'residents'} (2020 Census, US Census Bureau, P.L. 94-171). city_value is the same rate for all five boroughs.` });
+        if (d.count != null) add({ layer: l.label, measure: d.what, value: d.count, unit: 'count', ...src, notes: 'The count the rate above is based on.' });
+      } else if (d && d.rate == null) {
+        add({ layer: l.label, measure: `${d.what} per ${d.per} ${d.who}`, ...src, notes: `No rate: only ${nf.format(d.denom)} ${d.who} here in the 2020 Census (under 200).` });
+      }
+      add({ layer: l.label, measure: 'Summary', details: textOf(r.html), ...src });
+    }
+    return out;
+  }
+  async function downloadCsv() {
+    const btn = $('nyc-csv'), hint = $('nyc-csv-hint');
+    const was = hint.innerHTML;
+    btn.disabled = true; btn.textContent = 'Preparing…';
+    try {
+      const all = [...Object.values(results), ...addrs.flatMap((a) => Object.values(a.results))];
+      await Promise.race([Promise.all(all.map((r) => r && r.ratePending).filter(Boolean)), new Promise((ok) => setTimeout(ok, 20000))]);
+      const pulled = new Date().toISOString();
+      const rows = [];
+      const sh = on ? shapeInfo() : null;
+      if (sh) {
+        const c = !area && getCircle ? getCircle() : null;
+        rows.push(...await csvRowsFor({
+          location_number: 0, location_type: area ? 'district' : c ? 'circle' : 'drawn shape', location: area ? area.name : c ? 'Your circle' : 'Your shape',
+          location_source: area ? `Boundary: ${area.boundary.source} (NYC Open Data ${area.boundary.id}), ${DATASET}${area.boundary.id}` : 'Drawn on the map; latitude and longitude are its centre',
+          latitude: c ? c.lat : sh.lat, longitude: c ? c.lon : sh.lon, radius_km: c ? c.radiusKm : null, radius_miles: c ? c.radiusKm / MI : null,
+        }, sh, results, pulled));
+      }
+      for (const [i, a] of addrs.entries()) {
+        rows.push(...await csvRowsFor({
+          location_number: i + 1, location_type: 'address circle', location: a.label || a.name,
+          location_source: a.bbl || a.zip ? 'Address located with NYC GeoSearch (NYC Planning), https://geosearch.planninglabs.nyc/' : 'Latitude and longitude typed in', borough: a.borough, zip_code: a.zip, bbl: a.bbl,
+          latitude: a.lat, longitude: a.lon, radius_km: a.rKm, radius_miles: a.rKm / MI,
+        }, a.sh, a.results, pulled));
+      }
+      if (!rows.length) { hint.textContent = 'Nothing to download yet: draw a circle or add an address first.'; return; }
+      const csv = `﻿${[CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((k) => csvCell(r[k])).join(','))].join('\r\n')}\r\n`;
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `nyc-population-around-a-point-${pulled.slice(0, 10)}.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      hint.innerHTML = was;
+    } catch (err) {
+      hint.textContent = `Could not make the CSV: ${err.message}`;
+    } finally {
+      btn.disabled = false; btn.textContent = 'Download CSV';
+    }
+  }
+  $('nyc-csv').addEventListener('click', downloadCsv);
+
   return {
     section,
     enter() {
       on = true;
       map.setView([40.72, -73.95], 11);
       showLimits();
+      for (const a of addrs) { a.layer.addTo(map); a.dots.addTo(map); }
       if ($('nyc-boundary').value) showBoundary($('nyc-boundary').value);
       refreshData();
       refreshCompare();
+      if (addrs.length) refreshAddrs();
     },
     exit() {
       on = false;
@@ -1196,6 +1574,8 @@ export function setupNYC({ map, panel, ready, getRing, onArea }) {
       if (limitsLayer) { map.removeLayer(limitsLayer); limitsLayer = null; }
       if (boundaryLayer) { map.removeLayer(boundaryLayer); boundaryLayer = null; }
       for (const g of Object.values(groups)) { g.clearLayers(); map.removeLayer(g); }
+      addrToken++;
+      for (const a of addrs) { map.removeLayer(a.layer); map.removeLayer(a.dots); }
       hoverPts = [];
       if (map.hasLayer(hoverTip)) map.removeLayer(hoverTip);
     },
