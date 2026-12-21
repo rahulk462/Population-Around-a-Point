@@ -87,6 +87,16 @@ a 1 km grid and limits the radius to 3 to 50 km. This version:
   simplified copies in `site/nyc/` (refresh with
   `python -m popradius.fetch_nyc_boundaries`); the rest is read live from
   data.cityofnewyork.us.
+  **Jobs within reach**: jobs in the circle, shape, district or address circle,
+  and within 10 to 60 minutes of its centre by subway and walking, on foot, by
+  bike or by car, with industry and pay splits and residents in the same area.
+  Jobs are LODES block counts (`site/nyc/jobs.json`, refresh with
+  `python -m popradius.fetch_nyc_jobs --year YYYY`). Subway trips use a graph
+  of the weekday MTA schedule (`site/nyc/subway.json`, refresh with
+  `python -m popradius.fetch_nyc_subway`); the other modes use Valhalla
+  isochrones. LODES was picked over CTPP (tracts, older) and the UMN
+  Accessibility Observatory (block groups, licensed); NYC publishes no
+  block-level jobs data of its own.
 - **Directions**: a route by car, bike or on foot (Valhalla, from
   OpenStreetMap) with turn-by-turn steps, and restaurants, toilets, gas
   stations and more along it (read from OpenFreeMap's map tiles), toggled by
