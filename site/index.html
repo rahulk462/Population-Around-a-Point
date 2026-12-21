@@ -14,32 +14,45 @@
 <body>
   <div class="start" id="start" role="dialog" aria-modal="true" aria-labelledby="start-title">
     <div class="start-card">
-      <h2 id="start-title">What would you like to do?</h2>
-      <div class="start-options">
-        <button type="button" class="start-option" data-start="population">
-          <strong>Population around a point</strong>
-          <span>Count the people inside a circle of any size, or a shape you draw.</span>
-        </button>
-        <button type="button" class="start-option" data-start="analysis">
-          <strong>Analysis</strong>
-          <span>The population tools plus charts: how people spread out with distance, where they are centred, how concentrated they are, and who is near a station or far from a hospital.</span>
-        </button>
-        <button type="button" class="start-option" data-start="game">
-          <strong>Play: guess the population</strong>
-          <span>Ten circles around a country, a continent or the world. Guess how many people live in each.</span>
-        </button>
-        <button type="button" class="start-option" data-start="nyc">
-          <strong>NYC mode</strong>
-          <span>Everything here, focused on New York: click community districts, council districts, neighborhoods or school zones for their population, and see 311 complaints, schools, parks and street trees from NYC Open Data.</span>
-        </button>
-        <button type="button" class="start-option" data-start="directions">
-          <strong>Directions</strong>
-          <span>A route by car, bike or on foot, with turn-by-turn steps and restaurants, toilets, gas and more along the way.</span>
-        </button>
-        <button type="button" class="start-option" data-start="explore">
-          <strong>Free exploration</strong>
-          <span>Just the map: rail lines, landmarks, satellite, dark mode, street view and 3D.</span>
-        </button>
+      <div class="start-step" id="start-home">
+        <h2 id="start-title">Where are you looking?</h2>
+        <p class="start-lead">Pick New York City for its districts, Census blocks and NYC Open Data, or anywhere else in the world for the general tools.</p>
+        <div class="start-options start-home">
+          <button type="button" class="start-option start-big" data-start="nyc">
+            <strong>NYC Analysis Mode</strong>
+            <span>Focused on New York: click community districts, council districts, neighborhoods or school zones for their population, draw circles around addresses, and see 311 complaints, schools, parks and street trees from NYC Open Data, each as a rate per 100 people.</span>
+          </button>
+          <button type="button" class="start-option start-big" data-start-step="other">
+            <strong>Non-NYC mode</strong>
+            <span>Anywhere in the world: population around a point, analysis charts, the guessing game, directions and free exploration of the map.</span>
+          </button>
+        </div>
+      </div>
+      <div class="start-step" id="start-other" hidden>
+        <button type="button" class="link-button start-back" id="start-back">&larr; Back</button>
+        <h2 id="start-other-title">Non-NYC mode: what would you like to do?</h2>
+        <div class="start-options">
+          <button type="button" class="start-option" data-start="population">
+            <strong>Population around a point</strong>
+            <span>Count the people inside a circle of any size, or a shape you draw.</span>
+          </button>
+          <button type="button" class="start-option" data-start="analysis">
+            <strong>Analysis</strong>
+            <span>The population tools plus charts: how people spread out with distance, where they are centred, how concentrated they are, and who is near a station or far from a hospital.</span>
+          </button>
+          <button type="button" class="start-option" data-start="game">
+            <strong>Play: guess the population</strong>
+            <span>Ten circles around a country, a continent or the world. Guess how many people live in each.</span>
+          </button>
+          <button type="button" class="start-option" data-start="directions">
+            <strong>Directions</strong>
+            <span>A route by car, bike or on foot, with turn-by-turn steps and restaurants, toilets, gas and more along the way.</span>
+          </button>
+          <button type="button" class="start-option" data-start="explore">
+            <strong>Free exploration</strong>
+            <span>Just the map: rail lines, landmarks, satellite, dark mode, street view and 3D.</span>
+          </button>
+        </div>
       </div>
     </div>
   </div>

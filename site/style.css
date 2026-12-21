@@ -358,6 +358,12 @@ body.directions .explore-note { display: none !important; }
 .dir-b { background: #e03131; }
 .dir-crosshair { cursor: crosshair; }
 .start-options > .start-option:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.start-lead { margin: -6px 0 14px; color: var(--muted); font-size: 14px; line-height: 1.45; }
+.start-home > .start-big { grid-column: auto; padding: 22px 18px; min-height: 170px; }
+.start-big strong { font-size: 20px; }
+.start-big span { font-size: 14px; }
+.start-back { margin: 0 0 8px; padding: 0; font-size: 14px; }
+.start-step[hidden] { display: none; }
 
 /* NYC mode */
 .nyc-panel { display: none; border-top: 1px solid var(--line); padding: 12px 0 4px; margin-top: 8px; }
