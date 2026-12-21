@@ -418,3 +418,15 @@ body.nyc .nyc-panel, body.nyc .history { display: block; }
 .nyc-addr-pin.small { width: 18px; height: 18px; font-size: 10.5px; border-width: 1.5px; vertical-align: -3px; }
 .nyc-addr-detail { border-left: 3px solid; padding-left: 8px; margin: 10px 0; }
 .nyc-addr-detail .nyc-group { text-transform: none; letter-spacing: 0; font-size: 13px; color: inherit; }
+/* NYC mode: jobs within reach */
+.nyc-jobs-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.nyc-jobs-ctl .nyc-select select { flex: 0 0 auto; }
+.nyc-check { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); flex-basis: 100%; }
+.nyc-reach { background: color-mix(in srgb, #0b7285 14%, transparent); }
+.nyc-jobs-table th:first-child, .nyc-jobs-table td:first-child { text-align: left; }
+.nyc-jobs-table th:nth-child(2) { text-align: right; }
+.nyc-jobs-table td:nth-child(2) { text-align: right; }
+.nyc-jobs-table td .hint { display: inline-block; min-width: 2.6em; }
+.nyc-jobs-sep td { font-size: 11.5px; font-weight: 600; color: var(--muted); text-align: left !important; padding-top: 10px; }
+.nyc-jobs-table td:not(:first-child) { white-space: nowrap; }
+.nyc-jobs-table td .hint { min-width: 0; margin-left: 2px; }

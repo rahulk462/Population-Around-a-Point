@@ -11,6 +11,8 @@
 // block counts (site/nyc/census2020.json, popradius/fetch_nyc_census.py).
 
 import { geodesicCircle } from './geometry.js';
+import { geojsonPolygons } from './analysis.js';
+import { circlesTest, cityJobs, oneOfficeBlock, polysTest, subwayReach, sumJobs } from './nyc-jobs.js';
 
 const L = window.L;
 const SOCRATA = 'https://data.cityofnewyork.us/resource/';
@@ -116,6 +118,33 @@ async function censusPeople(polys) {
   }
   return { pop: total, kids, blocks };
 }
+// LODES jobs by block and the subway graph, each loaded once.
+const once = (url) => {
+  let p = null;
+  return () => {
+    if (!p) {
+      p = fetch(url).then((r) => { if (!r.ok) throw new Error(`${url} ${r.status}`); return r.json(); });
+      p.catch(() => { p = null; });
+    }
+    return p;
+  };
+};
+const loadJobs = once('nyc/jobs.json');
+const loadSubway = once('nyc/subway.json');
+// 2020 Census residents for any inside(lon, lat) test.
+async function censusIn({ inside, box }) {
+  const { pts, stride = 3 } = await loadCensus();
+  let pop = 0;
+  for (let i = 0; i < pts.length; i += stride) {
+    const x = pts[i], y = pts[i + 1];
+    if (x < box.w || x > box.e || y < box.s || y > box.n) continue;
+    if (inside(x, y)) pop += pts[i + 2];
+  }
+  return pop;
+}
+const JOBS_CITE = (year) => `<a href="https://lehd.ces.census.gov/data/#lodes" target="_blank" rel="noopener">LODES ${year ? `${year} ` : ''}job counts by census block</a> (US Census Bureau)`;
+const TRIP_MODES = { subway: 'subway and walking', pedestrian: 'walking', bicycle: 'bike', auto: 'car' };
+
 async function census2020(polys) {
   return (await censusPeople(polys)).pop;
 }
@@ -380,6 +409,14 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
       <h3>Your circle or shape</h3>
       <div class="nyc-compare" id="nyc-compare"><p class="hint small">Loading…</p></div>
     </div>
+    <h3>Jobs within reach</h3>
+    <p class="hint small">Planners count jobs as a stand-in for what you can get to: almost every store, clinic, school or office is somebody's workplace. Jobs in your circle, shape or district, and within a trip from its centre.</p>
+    <div class="nyc-jobs-ctl">
+      <label class="nyc-select">Within <select id="nyc-jobs-min">${[10, 15, 20, 30, 45, 60].map((m) => `<option value="${m}"${m === 30 ? ' selected' : ''}>${m}</option>`).join('')}</select> minutes by</label>
+      <label class="nyc-select"><select id="nyc-jobs-mode">${Object.entries(TRIP_MODES).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label class="nyc-check"><input type="checkbox" id="nyc-jobs-show" checked> Show the area on the map</label>
+    </div>
+    <div class="nyc-jobs" id="nyc-jobs-out"><p class="hint small">Loading…</p></div>
     <h3>Circles around addresses</h3>
     <p class="hint small">Type a New York City address and pick it from the list to draw a circle around it. Add as many as ${MAX_ADDRS} to compare them: each gets its own row, with its population and the Open Data layer you pick below.</p>
     <form class="nyc-addr-form" id="nyc-addr-form" autocomplete="off">
@@ -484,6 +521,7 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     $('nyc-compare-wrap').hidden = !!a;
     $('nyc-data-title').textContent = a ? `NYC Open Data in ${a.name}` : 'NYC Open Data in your circle or shape';
     if (onArea) onArea(a ? { name: a.name, polys: a.polys } : null);
+    refreshJobs();
   }
   async function showBoundary(kind) {
     if (boundaryLayer) { map.removeLayer(boundaryLayer); boundaryLayer = null; }
@@ -602,10 +640,12 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     const kx = 111320 * Math.cos((lat * Math.PI) / 180), ky = 110574;
     let r = 0;
     for (const rings of polys) for (const [x, y] of rings[0]) r = Math.max(r, Math.hypot((x - lon) * kx, (y - lat) * ky));
-    let popP = null, peopleP = null;
+    let popP = null, peopleP = null, jobsP = null;
     return {
       // 2020 Census residents and children in the shape.
       people: () => (peopleP ||= censusPeople(polys)),
+      // LODES jobs in the shape (blocks whose point is inside).
+      jobs: () => (jobsP ||= loadJobs().then((d) => sumJobs(d, (x, y) => inPolys(x, y, polys), { w, e, s, n }))),
       polys, inside: (x, y) => inPolys(x, y, polys), w, e, s, n, lat, lon, r: Math.ceil(r), wkt: wktOf(polys),
       // GHS-POP people, area and land in the shape (holes subtracted).
       pop: () => (popP ||= (async () => {
@@ -1216,6 +1256,140 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     }
   }
 
+  // ---- Jobs: in the shape, and within a trip from its centre ------------------
+  // The reachable area is drawn on its own pane, filled solid and made see-
+  // through as a whole, so overlapping circles read as one area.
+  const reachPane = map.createPane('nycReach');
+  reachPane.style.zIndex = 390;
+  reachPane.style.opacity = 0.28;
+  reachPane.style.pointerEvents = 'none';
+  const reachGroup = L.layerGroup();
+  const tripMin = () => Number($('nyc-jobs-min').value) || 30;
+  const tripMode = () => $('nyc-jobs-mode').value;
+  const tripText = (mode = tripMode(), min = tripMin()) => `${min} minutes by ${TRIP_MODES[mode]}`;
+  // The area reached from (lat, lon), as an inside test plus what to draw.
+  const reachCache = new Map();
+  function reachArea(lat, lon, mode, minutes) {
+    const key = `${lat.toFixed(5)},${lon.toFixed(5)},${mode},${minutes}`;
+    if (!reachCache.has(key)) {
+      const p = (async () => {
+        if (mode === 'subway') {
+          const r = subwayReach(await loadSubway(), lat, lon, minutes);
+          return { mode, minutes, lat, lon, circles: r.circles, stations: r.stations, test: circlesTest(r.circles) };
+        }
+        const res = await fetch('https://valhalla1.openstreetmap.de/isochrone', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ locations: [{ lat, lon }], costing: mode, contours: [{ time: minutes }], polygons: true, denoise: 0.3, generalize: 30 }),
+        });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(j.error ? `routing failed: ${j.error}` : `the routing service answered ${res.status}; try again in a moment`);
+        const polys = geojsonPolygons(j);
+        if (!polys.length) throw new Error('no reachable area was found from this point');
+        return { mode, minutes, lat, lon, polys, test: polysTest(polys, inRing) };
+      })();
+      p.catch(() => reachCache.delete(key));
+      reachCache.set(key, p);
+      if (reachCache.size > 60) reachCache.delete(reachCache.keys().next().value);
+    }
+    return reachCache.get(key);
+  }
+  // Jobs and residents within a trip of (lat, lon).
+  const reachStatsCache = new Map();
+  function reachStats(lat, lon, mode = tripMode(), minutes = tripMin()) {
+    const key = `${lat.toFixed(5)},${lon.toFixed(5)},${mode},${minutes}`;
+    if (!reachStatsCache.has(key)) {
+      const p = (async () => {
+        const [area, jobs] = await Promise.all([reachArea(lat, lon, mode, minutes), loadJobs()]);
+        const s = sumJobs(jobs, area.test.inside, area.test.box);
+        const people = await censusIn(area.test);
+        return { key, area, ...s, people, fetchedAt: new Date().toISOString() };
+      })();
+      p.catch(() => reachStatsCache.delete(key));
+      reachStatsCache.set(key, p);
+      if (reachStatsCache.size > 60) reachStatsCache.delete(reachStatsCache.keys().next().value);
+    }
+    return reachStatsCache.get(key);
+  }
+  let cityJobsP = null;
+  const cityJobTotals = () => (cityJobsP ||= loadJobs().then(cityJobs));
+  // The start of a trip: the circle's centre, else the middle of the shape.
+  function tripStart(sh) {
+    const c = !area && getCircle ? getCircle() : null;
+    return c ? { lat: c.lat, lon: c.lon } : { lat: sh.lat, lon: sh.lon };
+  }
+  function drawReach(r) {
+    reachGroup.clearLayers();
+    if (!r || !$('nyc-jobs-show').checked) { map.removeLayer(reachGroup); return; }
+    const style = { pane: 'nycReach', stroke: false, fillColor: '#0b7285', fillOpacity: 1, interactive: false };
+    if (r.circles) for (const c of r.circles) L.circle([c.lat, c.lon], { ...style, radius: c.rM }).addTo(reachGroup);
+    if (r.polys) for (const rings of r.polys) L.polygon(rings.map((ring) => ring.map(([x, y]) => [y, x])), style).addTo(reachGroup);
+    for (const st of r.stations || []) {
+      L.circleMarker([st.lat, st.lon], { radius: 2.5, color: '#fff', weight: 0.6, fillColor: '#0b7285', fillOpacity: 1 })
+        .bindTooltip(`${esc(st.name)}: ${Math.round(st.min)} min`).addTo(reachGroup);
+    }
+    L.circleMarker([r.lat, r.lon], { radius: 6, color: '#fff', weight: 2, fillColor: '#0b7285', fillOpacity: 1, interactive: false }).addTo(reachGroup);
+    reachGroup.addTo(map);
+  }
+  const share = (a, b) => (b > 0 ? `${(100 * a / b).toFixed(a / b < 0.1 ? 1 : 0)}%` : '–');
+  // What the trip-time numbers rest on, for the line under them.
+  function tripNote(mode) {
+    return mode === 'subway'
+      ? 'Subway and Staten Island Railway on the weekday schedule (MTA GTFS): walking at 4.8 km/h to stations up to 20 minutes away, waiting half the usual gap between trains on a weekday morning, MTA transfer times, then walking from the stations reached. Buses, ferries, PATH and commuter rail are not included, so places served mainly by bus come out low.'
+      : mode === 'auto'
+        ? 'Driving in free-flowing traffic, so rush-hour reach is smaller. Routing © Valhalla / FOSSGIS, OpenStreetMap contributors.'
+        : 'Along streets and paths. Routing © Valhalla / FOSSGIS, OpenStreetMap contributors.';
+  }
+  function oneOfficeNote(s, jobs) {
+    const b = oneOfficeBlock(s);
+    return b ? `<p class="hint small">⚠ One block here holds ${nf.format(b.jobs)} jobs, nearly all in ${esc(jobs.groups[b.group].toLowerCase())}. Large employers sometimes report every worker at one office, so these jobs may really be spread around the city.</p>` : '';
+  }
+  // Industry groups and earnings, side by side for the shape and the trip.
+  function jobsTable(jobs, inShape, reach) {
+    const col = (s, k, kind) => (s && s.jobs ? `${nf.format(s[kind][k])} <span class="hint small">${share(s[kind][k], s.jobs)}</span>` : '–');
+    const row = (label, k, kind) => `<tr><td>${esc(label)}</td><td>${col(inShape, k, kind)}</td><td>${reach ? col(reach, k, kind) : '…'}</td></tr>`;
+    return `<table class="nyc-addr-table nyc-jobs-table">
+      <thead><tr><th>Jobs by kind</th><th>In the shape</th><th>Within ${tripMin()} min</th></tr></thead>
+      <tbody>${jobs.groups.map((g, k) => row(g, k, 'groups')).join('')}
+      <tr class="nyc-jobs-sep"><td colspan="3">Pay (before tax)</td></tr>
+      ${jobs.earnings.map((e, k) => row(e, k, 'earn')).join('')}</tbody></table>`;
+  }
+  let jobsToken = 0, jobsTimer = null, mainReach = null;
+  async function refreshJobs() {
+    const t = ++jobsToken;
+    const out = $('nyc-jobs-out');
+    if (!on) return;
+    const sh = shapeInfo();
+    if (!sh) { mainReach = null; drawReach(null); out.innerHTML = '<p class="hint small">Draw a circle or shape, or click a district, to count the jobs around it.</p>'; return; }
+    const start = tripStart(sh), mode = tripMode(), min = tripMin();
+    try {
+      const [jobs, city, inShape, people] = await Promise.all([loadJobs(), cityJobTotals(), sh.jobs(), sh.people()]);
+      if (t !== jobsToken) return;
+      const census = await loadCensus();
+      const per = people.pop >= 200 ? (100 * inShape.jobs) / people.pop : null;
+      const cityPer = (100 * city.jobs) / census.total;
+      const where = area ? esc(area.name) : getCircle && getCircle() ? 'your circle' : 'your shape';
+      const head = `<div class="nyc-rate"><strong>${nf.format(inShape.jobs)}</strong> jobs in ${where} <span class="hint small">(${share(inShape.jobs, city.jobs)} of the city's)</span>
+        <span class="nyc-rate-city">${per != null ? `${fmtRate(per)} jobs per 100 residents · city: ${fmtRate(cityPer)} · ${vsCity(per, cityPer)}` : `Too few residents here for a per-person rate (${nf.format(people.pop)} in the 2020 Census).`}</span></div>`;
+      const src = `<p class="hint small">Jobs: ${JOBS_CITE(jobs.year)}, all jobs covered by unemployment insurance plus federal civilian jobs, at the reported worksite, summed for blocks whose centre is inside. The self-employed are not counted. Residents: ${CENSUS_CITE}.</p>`;
+      out.innerHTML = `${head}<p class="hint small">Working out the area within ${tripText(mode, min)}…</p>${jobsTable(jobs, inShape, null)}${oneOfficeNote(inShape, jobs)}${src}`;
+      let reach = null, err = null;
+      try { reach = await reachStats(start.lat, start.lon, mode, min); } catch (e) { err = e; }
+      if (t !== jobsToken) return;
+      mainReach = reach;
+      drawReach(reach && reach.area);
+      const reachHtml = reach
+        ? `<div class="nyc-rate nyc-reach"><strong>${nf.format(reach.jobs)}</strong> jobs within ${tripText(mode, min)} from ${area ? 'its middle' : getCircle && getCircle() ? 'the centre of the circle' : 'the middle of the shape'} <span class="hint small">(${share(reach.jobs, city.jobs)} of the city's jobs)</span>
+            <span class="nyc-rate-city">${nf.format(reach.people)} people live in the same area (2020 Census), so ${reach.people ? fmtRate(reach.jobs / reach.people) : '–'} jobs per resident there; the city has ${fmtRate(city.jobs / census.total)}.</span></div>
+          <p class="hint small">${tripNote(mode)}${reach.area.stations ? ` ${reach.area.stations.length} stations reached.` : ''}</p>`
+        : `<p class="hint small">Could not work out the trip: ${esc(err.message)}.</p>`;
+      out.innerHTML = `${head}${reachHtml}${jobsTable(jobs, inShape, reach)}${oneOfficeNote(inShape, jobs)}${reach ? oneOfficeNote(reach, jobs).replace('One block here', 'One block within reach') : ''}${src}`;
+    } catch (e) {
+      if (t === jobsToken) out.innerHTML = `<p class="hint small">Could not count jobs: ${esc(e.message)}.</p>`;
+    }
+  }
+  for (const id of ['nyc-jobs-min', 'nyc-jobs-mode']) $(id).addEventListener('change', () => { refreshJobs(); refreshAddrJobs(); });
+  $('nyc-jobs-show').addEventListener('change', () => drawReach(mainReach && mainReach.area));
+
   // ---- Circles around addresses ---------------------------------------------
   // Each address gets its own circle (all the same radius), its own 2020
   // Census and 2025 estimate, and the picked Open Data layer.
@@ -1360,10 +1534,32 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     if (a.sh === sh) a.stats = st;
     return st;
   }
+  // Jobs in each address's circle and within the picked trip of it.
+  let addrJobsToken = 0;
+  async function refreshAddrJobs() {
+    const t = ++addrJobsToken;
+    if (!on || !addrs.length) return;
+    renderAddrs();
+    const mode = tripMode(), min = tripMin();
+    await pool(addrs.map((a) => async () => {
+      if (t !== addrJobsToken) return;
+      const sh = a.sh;
+      if (!a.jobs || a.jobs.key !== sh.wkt) {
+        try { a.jobs = { key: sh.wkt, ...(await sh.jobs()) }; } catch { a.jobs = { key: sh.wkt, error: true }; }
+        if (t === addrJobsToken) renderAddrs();
+      }
+      const key = `${mode},${min}`;
+      if (!a.reach || a.reach.key !== key) {
+        try { a.reach = { ...(await reachStats(a.lat, a.lon, mode, min)), key }; } catch (err) { a.reach = { key, error: err.message }; }
+        if (t === addrJobsToken) renderAddrs();
+      }
+    }), 3);
+  }
   async function refreshAddrs() {
     const t = ++addrToken;
     renderAddrs();
     if (!on) return;
+    refreshAddrJobs();
     const l = active()[0] || null;
     await pool(addrs.map((a) => async () => {
       if (t !== addrToken) return;
@@ -1405,6 +1601,7 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     const rd = rs.map((r) => r.rateData).find((d) => d && d.what);
     const rateCol = l && rd ? (rd.unit === '%' ? '% of residents on flooding blocks' : `${rd.what} per ${nf.format(rd.per)} ${rd.who}`) : null;
     const cityRate = rd && rd.city != null ? rd.city : null;
+    const tripKey = `${tripMode()},${tripMin()}`;
     const rows = addrs.map((a, i) => {
       const st = a.stats && a.stats.key === a.sh.wkt ? a.stats : null;
       const r = l && a.results[l.id];
@@ -1414,6 +1611,8 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
         <td><button type="button" class="nyc-addr-go" data-go="${i}">${esc(a.name)}</button>${a.borough || a.zip ? `<br><span class="hint small">${esc([a.borough, a.zip].filter(Boolean).join(' '))}</span>` : ''}</td>
         <td>${!st ? '…' : Number.isNaN(st.pop) ? '–' : nf.format(st.pop)}</td>
         <td>${!st ? '…' : Number.isNaN(st.est) ? '–' : nf.format(Math.round(st.est / 10) * 10)}</td>
+        <td>${!a.jobs || a.jobs.key !== a.sh.wkt ? '…' : a.jobs.error ? '–' : nf.format(a.jobs.jobs)}</td>
+        <td>${!a.reach || a.reach.key !== tripKey ? '…' : a.reach.error ? `<span class="hint small" title="${esc(a.reach.error)}">–</span>` : nf.format(a.reach.jobs)}</td>
         ${rateCell}
         <td><button type="button" class="nyc-addr-rm" data-rm="${i}" title="Remove this address" aria-label="Remove ${esc(a.name)}">×</button></td>
       </tr>`;
@@ -1425,11 +1624,11 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     }).join('') : '';
     const src = rs[0] ? `<p class="hint small">Source: ${rs[0].publisher || 'NYC Open Data'}, ${rs[0].source}.</p>` : '';
     out.innerHTML = `<div class="nyc-addr-wrap"><table class="nyc-addr-table">
-        <thead><tr><th></th><th>Address</th><th title="2020 Census, blocks whose centre is inside">People, 2020 Census</th><th title="GHS-POP 2025, 100 m grid">2025 estimate</th>${l ? `<th>${esc(rateCol || l.label)}</th>` : ''}<th></th></tr></thead>
+        <thead><tr><th></th><th>Address</th><th title="2020 Census, blocks whose centre is inside">People, 2020 Census</th><th title="GHS-POP 2025, 100 m grid">2025 estimate</th><th title="LODES, blocks whose centre is inside">Jobs in circle</th><th title="Set under Jobs within reach">Jobs within ${esc(tripText())}</th>${l ? `<th>${esc(rateCol || l.label)}</th>` : ''}<th></th></tr></thead>
         <tbody>${rows}</tbody>
-        ${cityRate != null ? `<tfoot><tr><td></td><td colspan="3">Whole city</td><td>${fmtRate(cityRate)}${rd.unit || ''}</td><td></td></tr></tfoot>` : ''}
+        ${cityRate != null ? `<tfoot><tr><td></td><td colspan="5">Whole city</td><td>${fmtRate(cityRate)}${rd.unit || ''}</td><td></td></tr></tfoot>` : ''}
       </table></div>
-      <p class="hint small">Circles of ${radiusText(addrRKm ?? addrRadiusKm())} around each address. Addresses: <a href="https://geosearch.planninglabs.nyc/" target="_blank" rel="noopener">NYC GeoSearch</a> (NYC Planning). Census: ${CENSUS_CITE}. Estimate: GHS-POP 2025 (European Commission JRC).${l ? '' : ' Pick an Open Data layer below to compare the addresses on it.'}</p>
+      <p class="hint small">Circles of ${radiusText(addrRKm ?? addrRadiusKm())} around each address. Addresses: <a href="https://geosearch.planninglabs.nyc/" target="_blank" rel="noopener">NYC GeoSearch</a> (NYC Planning). Census: ${CENSUS_CITE}. Estimate: GHS-POP 2025 (European Commission JRC). Jobs: ${JOBS_CITE('')}; trips start at each address (change them under Jobs within reach).${l ? '' : ' Pick an Open Data layer below to compare the addresses on it.'}</p>
       ${details}${src}`;
   }
   $('nyc-addr-out').addEventListener('click', (ev) => {
@@ -1471,7 +1670,38 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     source_dataset_ids: 'P.L. 94-171 (P1_001N, P3_001N); TIGER/Line 2020 tabulation blocks',
     source_urls: 'https://www2.census.gov/programs-surveys/decennial/2020/data/01-Redistricting_File--PL_94-171/New_York/',
   };
-  async function csvRowsFor(loc, sh, res, pulled) {
+  const LODES_SRC = (jobs) => ({
+    source: `LEHD Origin-Destination Employment Statistics (LODES 8), Workplace Area Characteristics, all jobs (JT00), ${jobs.year}`, source_publisher: 'US Census Bureau',
+    source_dataset_ids: `ny_wac_S000_JT00_${jobs.year}; TIGER/Line 2020 tabulation blocks`, source_urls: jobs.file,
+  });
+  async function jobsCsvRows(add, sh, reach, start, pulled) {
+    let jobs;
+    try { jobs = await loadJobs(); } catch (err) { add({ layer: 'Jobs', measure: 'Jobs', notes: `Could not load jobs: ${err.message}` }); return; }
+    const src = LODES_SRC(jobs);
+    try {
+      const s = await sh.jobs();
+      const note = 'Sum of the census blocks whose interior point is inside the shape. Counts jobs covered by unemployment insurance plus federal civilian jobs, at the reported worksite; not the self-employed.';
+      add({ layer: 'Jobs', measure: 'Jobs in the shape', value: s.jobs, unit: 'jobs', ...src, retrieved_at: pulled, notes: note });
+      jobs.groups.forEach((g, k) => add({ layer: 'Jobs', measure: `Jobs in the shape: ${g}`, value: s.groups[k], unit: 'jobs', ...src, retrieved_at: pulled }));
+      jobs.earnings.forEach((e, k) => add({ layer: 'Jobs', measure: `Jobs in the shape paying ${e}`, value: s.earn[k], unit: 'jobs', ...src, retrieved_at: pulled }));
+      const b = oneOfficeBlock(s);
+      if (b) add({ layer: 'Jobs', measure: 'Largest block (possible one-office reporting)', value: b.jobs, unit: 'jobs', details: `${jobs.groups[b.group]}, block point ${b.lat}, ${b.lon}`, ...src, retrieved_at: pulled });
+    } catch (err) {
+      add({ layer: 'Jobs', measure: 'Jobs in the shape', ...src, notes: `Could not count: ${err.message}` });
+    }
+    if (!reach) return;
+    const how = `${reach.area.minutes} minutes by ${TRIP_MODES[reach.area.mode]} from ${start}`;
+    const trip = reach.area.mode === 'subway'
+      ? { source: `${src.source}; MTA New York City Transit static GTFS (subway and Staten Island Railway), weekday schedule`, source_publisher: 'US Census Bureau; MTA',
+          source_urls: `${src.source_urls} | https://rrgtfsfeeds.s3.amazonaws.com/gtfs_subway.zip` }
+      : { source: `${src.source}; Valhalla isochrone (${reach.area.mode}) on OpenStreetMap`, source_publisher: 'US Census Bureau; FOSSGIS / OpenStreetMap contributors',
+          source_urls: `${src.source_urls} | https://valhalla1.openstreetmap.de/isochrone` };
+    const tripNotes = textOf(tripNote(reach.area.mode));
+    add({ layer: 'Jobs', measure: `Jobs within ${how}`, value: reach.jobs, unit: 'jobs', ...src, ...trip, retrieved_at: reach.fetchedAt || pulled, notes: tripNotes });
+    jobs.groups.forEach((g, k) => add({ layer: 'Jobs', measure: `Jobs within ${how}: ${g}`, value: reach.groups[k], unit: 'jobs', ...src, ...trip, retrieved_at: reach.fetchedAt || pulled }));
+    add({ layer: 'Jobs', measure: `Residents within ${how}, 2020 Census`, value: reach.people, unit: 'people', ...CENSUS, retrieved_at: reach.fetchedAt || pulled, notes: 'Census blocks whose interior point is inside the same reachable area.' });
+  }
+  async function csvRowsFor(loc, sh, res, pulled, jobsInfo) {
     const out = [];
     const base = loc;
     const add = (o) => out.push({ ...base, ...o });
@@ -1494,6 +1724,7 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
     } catch (err) {
       add({ layer: 'Population', measure: 'Residents, 2020 Census', ...CENSUS, notes: `Could not count: ${err.message}` });
     }
+    if (jobsInfo) await jobsCsvRows(add, sh, jobsInfo.reach, jobsInfo.start, pulled);
     for (const l of LAYERS) {
       const r = res[l.id];
       if (!r || r.error || r.key !== sh.wkt) continue;
@@ -1527,14 +1758,14 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
           location_number: 0, location_type: area ? 'district' : c ? 'circle' : 'drawn shape', location: area ? area.name : c ? 'Your circle' : 'Your shape',
           location_source: area ? `Boundary: ${area.boundary.source} (NYC Open Data ${area.boundary.id}), ${DATASET}${area.boundary.id}` : 'Drawn on the map; latitude and longitude are its centre',
           latitude: c ? c.lat : sh.lat, longitude: c ? c.lon : sh.lon, radius_km: c ? c.radiusKm : null, radius_miles: c ? c.radiusKm / MI : null,
-        }, sh, results, pulled));
+        }, sh, results, pulled, { reach: mainReach && mainReach.key.endsWith(`,${tripMode()},${tripMin()}`) ? mainReach : null, start: area ? `the middle of ${area.name}` : c ? 'the centre of the circle' : 'the middle of the shape' }));
       }
       for (const [i, a] of addrs.entries()) {
         rows.push(...await csvRowsFor({
           location_number: i + 1, location_type: 'address circle', location: a.label || a.name,
           location_source: a.bbl || a.zip ? 'Address located with NYC GeoSearch (NYC Planning), https://geosearch.planninglabs.nyc/' : 'Latitude and longitude typed in', borough: a.borough, zip_code: a.zip, bbl: a.bbl,
           latitude: a.lat, longitude: a.lon, radius_km: a.rKm, radius_miles: a.rKm / MI,
-        }, a.sh, a.results, pulled));
+        }, a.sh, a.results, pulled, { reach: a.reach && !a.reach.error && a.reach.key === `${tripMode()},${tripMin()}` ? a.reach : null, start: 'the address' }));
       }
       if (!rows.length) { hint.textContent = 'Nothing to download yet: draw a circle or add an address first.'; return; }
       const csv = `﻿${[CSV_COLS.join(','), ...rows.map((r) => CSV_COLS.map((k) => csvCell(r[k])).join(','))].join('\r\n')}\r\n`;
@@ -1565,6 +1796,7 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
       if ($('nyc-boundary').value) showBoundary($('nyc-boundary').value);
       refreshData();
       refreshCompare();
+      refreshJobs();
       if (addrs.length) refreshAddrs();
     },
     exit() {
@@ -1573,6 +1805,9 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
       if (area) setArea(null);
       if (limitsLayer) { map.removeLayer(limitsLayer); limitsLayer = null; }
       if (boundaryLayer) { map.removeLayer(boundaryLayer); boundaryLayer = null; }
+      jobsToken++;
+      reachGroup.clearLayers();
+      map.removeLayer(reachGroup);
       for (const g of Object.values(groups)) { g.clearLayers(); map.removeLayer(g); }
       addrToken++;
       for (const a of addrs) { map.removeLayer(a.layer); map.removeLayer(a.dots); }
@@ -1583,6 +1818,8 @@ export function setupNYC({ map, panel, ready, getRing, getCircle, onArea }) {
       if (!on) return;
       clearTimeout(compareTimer);
       compareTimer = setTimeout(refreshCompare, 300);
+      clearTimeout(jobsTimer);
+      jobsTimer = setTimeout(refreshJobs, 400);
       if (!active().length) return;
       clearTimeout(timer);
       timer = setTimeout(refreshData, 600);
