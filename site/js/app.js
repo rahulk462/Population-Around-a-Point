@@ -815,15 +815,35 @@ function startMode(m) {
   $('start').hidden = true;
   try { localStorage.setItem('startMode', m); } catch (e) { /* storage unavailable */ }
 }
+function showStartStep(step) {
+  $('start-home').hidden = step !== 'home';
+  $('start-other').hidden = step !== 'other';
+  $('start').setAttribute('aria-labelledby', step === 'home' ? 'start-title' : 'start-other-title');
+}
 function showStart() {
   $('start').hidden = false;
+  showStartStep('home');
   let last = 'population';
   try { last = localStorage.getItem('startMode') || last; } catch (e) { /* storage unavailable */ }
-  const btn = document.querySelector(`.start-option[data-start="${last}"]`) || document.querySelector('.start-option');
+  const btn = last === 'nyc' ? document.querySelector('.start-option[data-start="nyc"]')
+    : document.querySelector('.start-option[data-start-step="other"]');
   btn.focus();
 }
-for (const b of document.querySelectorAll('.start-option')) b.addEventListener('click', () => startMode(b.dataset.start));
-$('start').addEventListener('keydown', (ev) => { if (ev.key === 'Escape') startMode('population'); });
+function showOtherModes() {
+  showStartStep('other');
+  let last = 'population';
+  try { last = localStorage.getItem('startMode') || last; } catch (e) { /* storage unavailable */ }
+  const btn = document.querySelector(`#start-other .start-option[data-start="${last}"]`) || document.querySelector('#start-other .start-option');
+  btn.focus();
+}
+for (const b of document.querySelectorAll('.start-option[data-start]')) b.addEventListener('click', () => startMode(b.dataset.start));
+document.querySelector('.start-option[data-start-step="other"]').addEventListener('click', showOtherModes);
+$('start-back').addEventListener('click', () => { showStartStep('home'); document.querySelector('.start-option[data-start-step="other"]').focus(); });
+$('start').addEventListener('keydown', (ev) => {
+  if (ev.key !== 'Escape') return;
+  if (!$('start-other').hidden) { $('start-back').click(); return; }
+  startMode('population');
+});
 $('mode-switch').addEventListener('click', showStart);
 $('explore-pop').addEventListener('click', () => startMode('population'));
 showStart();
